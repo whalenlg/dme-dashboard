@@ -107,7 +107,7 @@ const splitWatches = s => (s ?? '').split(',').filter(Boolean).map(t => {
 // interrupts taken inside, c = machine cycles)
 // → {cpu, tNs, since, depth, maxDepth, unmatched, dropped, rows: [{irq, a, n, t: {min, avg, max, sum}, x: {...}, c: {...}}]}
 export function parseProf(rest) {
-  const m = /^(dme|klr) (.*?)\s*r=(\S*)$/.exec(rest);
+  const m = /^(dme|klr) (.*?)\s*r=\s*(\S*)$/.exec(rest);
   if (!m) return null;
   const kv = parseKV(m[2]);
   const rows = [];

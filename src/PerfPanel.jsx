@@ -8,6 +8,9 @@ import { useState, useMemo, useEffect } from "react";
 //  that nesting and interrupts inside calls are counted where they belong.
 //  It keeps counting while the sim runs (an update about once a second and
 //  at each stop); RESET starts the counts again.
+//  Log review: the profile a regression run (or a CAPTURE LOG) ends with
+//  (DME: / KLR: [PROF]), labelled from the bridge's listing of the log's
+//  ROM image (GET /asm/<cpu>?sha=) when it is running.
 // ─────────────────────────────────────────────────────────────────
 
 // Palette mirrors C in App.jsx
@@ -58,8 +61,27 @@ const COLS = [
   { k:'pct',   h:'% TIME', title:'TOTAL as a share of the time profiled (calls include the routines they call, so these overlap)' },
 ];
 
-export default function PerfPanel({ cpu, prof, listing, sim, connected, send }) {
-  const running = sim.state === 'running';
+// The log's image's listing from the bridge, by hash (else name): null while
+// asking or without one
+function useLogListing(bridge, cpu, rom) {
+  const [got, setGot] = useState(null);   // { key, rows }
+  const q = rom ? (rom.sha && /^[0-9a-f]{16}$/.test(rom.sha) ? `sha=${rom.sha}` : `name=${encodeURIComponent(rom.file)}`) : null;
+  const key = bridge && q ? `${bridge}/asm/${cpu}?${q}` : null;
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    fetch(key).then(r => r.ok ? r.json() : []).catch(() => [])
+      .then(rows => { if (live) setGot({ key, rows: Array.isArray(rows) ? rows : [] }); });
+    return () => { live = false; };
+  }, [key]);
+  return got?.key === key ? got.rows : null;
+}
+
+export default function PerfPanel({ cpu, prof, listing: liveListing, sim, connected, send, logRom, bridge }) {
+  const isLog = !send;   // log review: the profile the run ended with
+  const logListing = useLogListing(isLog ? bridge : null, cpu, logRom);
+  const listing = isLog ? logListing : liveListing;
+  const running = !isLog && sim.state === 'running';
   const [unit, setUnit] = useState('us');      // us | cyc
   const [excl, setExcl] = useState(true);      // time less the interrupts taken inside
   const [kind, setKind] = useState('all');     // all | i | c
@@ -67,7 +89,7 @@ export default function PerfPanel({ cpu, prof, listing, sim, connected, send }) 
   const [sort, setSort] = useState({ k: 'sum', dir: -1 });
 
   // Opened while paused: ask for the profile so far
-  useEffect(() => { if (connected && !prof) send(`prof ${cpu}`); }, [connected, prof, cpu, send]);
+  useEffect(() => { if (!isLog && connected && !prof) send(`prof ${cpu}`); }, [isLog, connected, prof, cpu, send]);
 
   const span = prof ? Math.max(0, prof.tNs - prof.since) : 0;
   const rows = useMemo(() => {
@@ -102,20 +124,25 @@ export default function PerfPanel({ cpu, prof, listing, sim, connected, send }) 
   return (
     <div style={{display:'flex',flexDirection:'column',gap:'8px',textAlign:'left'}}>
       <div style={{...panel,display:'flex',gap:'10px',alignItems:'center',flexWrap:'wrap',fontSize:'10px'}}>
+        {isLog ? <span style={{color:C.textBright,fontSize:'11px'}}>{cpu.toUpperCase()} · LOG</span> :
         <span style={{color: !connected ? C.red : running ? C.textBright : C.amber, fontSize:'11px'}}>
           ● {!connected ? 'OFFLINE' : sim.state.toUpperCase()}
-        </span>
+        </span>}
         <span style={{color:C.textDim}}>
           {prof ? <>profiled {(span / 1e6).toFixed(1)} ms (t={(prof.since / 1e6).toFixed(1)} → {(prof.tNs / 1e6).toFixed(1)} ms)
                    · {prof.rows.length} routines
                    {irqLoad != null && <> · <span style={{color:C.amber}} title="Time in interrupt service routines (less the interrupts they were interrupted by), as a share of the time profiled">interrupts {irqLoad.toFixed(1)}% of the CPU</span></>}</>
-                : connected ? 'no profile yet: RUN the sim' : 'not connected'}
+                : isLog ? 'this log has no routine profile' : connected ? 'no profile yet: RUN the sim' : 'not connected'}
+          {isLog && prof && listing && !listing.length &&
+            <span style={{color:'#779977'}} title="Start the bridge (node dme_klr/live/bridge.mjs) to name the routines from the log's ROM image"> · no listing for this log's ROM: addresses only</span>}
         </span>
         <span style={{flex:1}} />
+        {!isLog && <>
         <button style={btn(false, C.amber)} disabled={!connected} onClick={() => send(`prof reset ${cpu}`)}
                 title="Start the counts again from now (calls in progress are counted when they return)">↺ RESET</button>
         <button style={btn(false)} disabled={!connected || running} onClick={() => send(`prof ${cpu}`)}
                 title="Ask the sim for the profile now (while running it updates about once a second by itself)">⟳ REFRESH</button>
+        </>}
       </div>
 
       <div style={{...panel,display:'flex',gap:'10px',alignItems:'center',flexWrap:'wrap',fontSize:'10px',color:C.textDim}}>
@@ -177,7 +204,7 @@ export default function PerfPanel({ cpu, prof, listing, sim, connected, send }) 
 
       {prof && <div style={{color:'#779977',fontSize:'9px',lineHeight:1.5}}>
         A routine is timed from its first instruction to the instruction it returns to; one still running (the main loop,
-        a call in progress) is counted once it returns. Call stack now {prof.depth} deep (deepest {prof.maxDepth})
+        a call in progress) is counted once it returns. Call stack {isLog ? 'at the end' : 'now'} {prof.depth} deep (deepest {prof.maxDepth})
         {prof.unmatched > 0 && <> · {prof.unmatched.toLocaleString()} returns matched no call (a computed jump through PUSH / RET, or a call made before the profile started)</>}
         {prof.dropped > 0 && <> · {prof.dropped.toLocaleString()} calls left without a return (not counted)</>}.
       </div>}
