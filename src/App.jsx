@@ -15,7 +15,8 @@ import { useRunAll } from "./runAll.js";
 import { Popout } from "./popout.jsx";
 import { usePopouts } from "./popouts.js";
 import { ATM_KPA, mapKpa, gaugePsi, boostParts, fmtBoost } from "./boost.js";
-import { useLiveSim, DEFAULT_LIVE_URL } from "./liveSim.js";
+import { useLiveSim, DEFAULT_LIVE_URL, parseProf } from "./liveSim.js";
+import PerfPanel from "./PerfPanel.jsx";
 import { useSimVersion, versionLabel } from "./version.js";
 import LogList from "./LogList.jsx";
 import { thin, extent, inRange } from "./thin.js";
@@ -385,6 +386,9 @@ function dmeLogParser(max = {}) {
   // scripts put at the top of a dash.log (rom_stamp.py), or { file, sha: null }
   // from a full sim log's "DME: ROM loaded from <path>" lines; null in older logs
   let rom = null;
+  // prof: { dme, klr } from the DME:/KLR: [PROF] lines a regression run ends
+  // with (the routine profile, parseProf), for the PERF windows; null if none
+  let prof = null;
   let dropped = 0, out = null;   // out: last result's arrays, reused while nothing changes
   // Annotate each snapshot with last valid raw temp bytes so Overview
   // can carry-forward across mid-scan raw ADC artifacts.
@@ -445,6 +449,11 @@ function dmeLogParser(max = {}) {
           const cpu = m?.[1].toLowerCase();
           if (m && !rom?.[cpu]) rom = { ...rom, [cpu]: { file: m[2].split(/[\\/]/).pop(), sha: null } };
         }
+        else if (t.startsWith('DME: [PROF]') || t.startsWith('KLR: [PROF]')) {
+          const cpu = t.slice(0, 3).toLowerCase();
+          const pr = parseProf(`${cpu} ${t.slice(12)}`);
+          if (pr) prof = { ...prof, [cpu]: pr };
+        }
         else if (t.startsWith('DME: [LKUP]')) {
           const l = parseLookupLine(t);
           if (l) {
@@ -472,7 +481,7 @@ function dmeLogParser(max = {}) {
     // same arrays otherwise. dropped: snapshots trimmed since the last call.
     result() {
       out ??= { snapshots: snapshots.slice(), phases: phases.slice(), expect: expect.slice() };
-      const r = { ...out, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, dropped };
+      const r = { ...out, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, prof, dropped };
       dropped = 0;
       return r;
     },
@@ -482,8 +491,8 @@ function dmeLogParser(max = {}) {
 function parseLog(text) {
   const p = dmeLogParser();
   p.push(text.split('\n'));
-  const { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom } = p.result();
-  return { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom };
+  const { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, prof } = p.result();
+  return { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, prof };
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -1372,9 +1381,16 @@ export default function DMEDashboard() {
   // Live: a routine profile's button (opens or closes its window, as the code debuggers')
   const perfButton = cpu => {
     const name = `perf_${cpu}`, on = !!popouts.wins[name], st = cpu === 'dme' ? S.tab : S.tabKlr;
-    if (!liveUrl) return (
+    // Log review: the profile a regression run ends with (DME: / KLR: [PROF]), shown below
+    if (!liveUrl) return data.prof?.[cpu] ? (
+      <button key={name} style={st(tab === name)} onClick={() => setTab(name)}
+        title={`${cpu.toUpperCase()} PERFORMANCE: calls and min / avg / max time of each routine and interrupt over this run`}>
+        {cpu.toUpperCase()} PERF
+      </button>
+    ) : (
       <button key={name} aria-disabled="true" style={{...st(false),opacity:0.35,cursor:'not-allowed'}}
-        onClick={e => e.preventDefault()} title="Only valid in live mode: the profile comes from the running simulator">
+        onClick={e => e.preventDefault()}
+        title="This log has no routine profile (regression logs have one from this version on; live mode always does)">
         {cpu.toUpperCase()} PERF
       </button>
     );
@@ -1448,6 +1464,8 @@ export default function DMEDashboard() {
           logRom={liveUrl ? null : (feed.data.rom?.klr ?? false)} />}
     </CursorContext.Provider>
     {t==='phase'    && <PhaseTab phases={data.phases} currentT={snap.t} />}
+    {(t==='perf_dme' || t==='perf_klr') && <PerfPanel cpu={t.slice(5)} prof={data.prof?.[t.slice(5)]} logRom={data.rom?.[t.slice(5)] ?? null}
+        bridge={DEFAULT_LIVE_URL} />}
     {t==='klr'        && <KLRTab klrData={klrData} currentT={klrData.phases?.[klrIdx]?.t}
                                    boost={{ klrIdx, dmeSnapshots: data.snapshots }} />}
     {t==='klr_ports'  && <KLRPortsTab klrData={klrData} klrIdx={klrIdx}
