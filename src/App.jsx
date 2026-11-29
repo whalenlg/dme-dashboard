@@ -1430,7 +1430,7 @@ export default function DMEDashboard() {
     const { snap, iram, noCat, ports, fuelMsV, fuelNext, load16, wu16, lmbd16, klrIdx, seekTo } = v;
     return (
     <>
-    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} noCat={noCat}
+    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} noCat={noCat} p3={ports?.p3}
       fuelMsV={fuelMsV} fuelNext={fuelNext} load16={load16} wu16={wu16} lmbd16={lmbd16}
       minmax={minmax} clEverActive={clEverActive} />}
     {t==='ports'    && <PortsTab ports={ports}
@@ -1846,7 +1846,7 @@ function LiveTabWindow({ entry, title, klr, snapshots, phases = NO_ROWS, renderT
 // ─────────────────────────────────────────────────────────────────
 //  OVERVIEW TAB
 // ─────────────────────────────────────────────────────────────────
-function OverviewTab({ snap, iram, isLive, noCat, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
+function OverviewTab({ snap, iram, isLive, noCat, p3, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
   const f20=iram[0x20]??0, f21=iram[0x21]??0, f22=iram[0x22]??0, f23=iram[0x23]??0,
         f24=iram[0x24]??0, f25=iram[0x25]??0;
 
@@ -1989,9 +1989,15 @@ function OverviewTab({ snap, iram, isLive, noCat, fuelMsV, fuelNext, load16, wu1
   ];
 
 
-  // Control flags — from disassemble3.xlsx bit_mem sheet (43 named bits, 0x20-0x25)
-  // Control flags — from disassemble3.xlsx bit_mem sheet (all 48 documented bits, 0x20-0x25)
+  // Control flags — from disassemble3.xlsx bit_mem sheet (all 48 documented bits, 0x20-0x25),
+  // after CAT_INSTALLED, which has no IRAM copy: the firmware reads the
+  // T0 pin (P3.4, 0 = cat fitted) directly each time (0639, 0A60, 0CD2,
+  // 0CED, 1D1A, 1FF3). Unknown (no port byte logged yet) shows as off.
+  const catKnown = p3 != null;
   const flags = [
+    { name:'CAT_INSTALLED', val:catKnown && !((p3 >> 4) & 1) ? 1 : 0, col:'#66ffaa', addr:catKnown ? 'P3.4' : 'P3.4 ?',
+      desc:'catalytic converter fitted: the T0 pin (P3.4) is 0. 1 = no cat (no O2 sensor). Read directly by the firmware, ' +
+           'not latched in IRAM' + (catKnown ? '' : '. No port byte logged yet, so unknown') },
     { name:'ISV_FLARE_VARIANT', val:(f20>>0)&1, col:'#66ffaa', addr:'20h.0', desc:'ISV flare variant: 0 = return to idle, 1 = startup' },
     { name:'init_flag', val:(f20>>1)&1, col:'#cc66ff', addr:'20h.1', desc:'at startup phase, a locally used init flag' },
     { name:'ISV_RPM_ERR_SIGN_LAMBDA_COND_CURRENT', val:(f20>>2)&1, col:'#66ffaa', addr:'20h.2', desc:'ISV idle rpm error sign: 1 = rpm too high, 0 = rpm too low. *reused for lambda:* current condition, 0 = lean, 1 = not lean' },
@@ -2042,12 +2048,17 @@ function OverviewTab({ snap, iram, isLive, noCat, fuelMsV, fuelNext, load16, wu1
     { name:'ALTITUDE_HIGH_FLAG', val:(f25>>7)&1, col:'#ffcc44', addr:'25h.7', desc:'altitude sensor: 1 = above 1000M' },
   ];
 
+  // Altitude / region coding plug: ADC channel 4, scanned into 14h.
+  // 0x1BD8 looks 14h up in the 0x1296 table and sets 25h.7 (high
+  // altitude) and 25h.6 (RoW region coding), so decode from those.
+  const altPlugLbl = iram[0x14] == null ? '--'
+    : `${(f25>>6)&1 ? 'RoW' : 'US'} · ${(f25>>7)&1 ? 'HIGH ALT' : 'LOW ALT'}`;
   const regs = [
     ['PRPM raw (37)',      h2(iram[0x37]),  `${rpm} RPM`],
     ['TPS (16)',          h2(iram[0x16]),  tpsState(iram[0x16])?.lbl ?? '--'],
-    ['FQS/Alt (17)',      h2(iram[0x17]),  (iram[0x17]??0)>=0x80?'PREMIUM FUEL':'REGULAR FUEL'],
+    ['FQS (17)',          h2(iram[0x17]),  (iram[0x17]??0)>=0x80?'PREMIUM FUEL':'REGULAR FUEL'],
     ['Batt V (11)',       h2(iram[0x11]),  iram[0x11] != null ? `${battRawToV(iram[0x11]).toFixed(1)}V` : '--'],
-    ['DataPlug (3F)',     h2(iram[0x3F]),  `${iram[0x3F]??'--'}d`],
+    ['Alt Plug (14)',     h2(iram[0x14]),  altPlugLbl],
     ['Coolant (13)',      h2(iram[0x13]),  coolC !== null ? `${coolC}°C` : '--'],
     ['Air Temp (12)',     h2(iram[0x12]),  airC  !== null ? `${airC}°C`  : '--'],
     ['Dwell (2F)',        h2(iram[0x2F]),  `${dwMs}ms  (${dwDeg ?? '--'}° / ${dwHt??'--'}ht)`],
