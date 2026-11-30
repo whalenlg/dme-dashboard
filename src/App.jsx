@@ -10,6 +10,7 @@ import TimelineTab from "./TimelineTab.jsx";
 import MapsTab from "./MapsTab.jsx";
 import { IRAM_MAP, KLR_KNOWN, BIT_LABELS, BIT_DESC, prpmToRpm, ntcLinToC, battRawToV } from "./memDefs.js";
 import LivePanel from "./LivePanel.jsx";
+import MemEditor from "./MemEditor.jsx";
 import RunAllPanel from "./RunAllPanel.jsx";
 import { useRunAll } from "./runAll.js";
 import { Popout } from "./popout.jsx";
@@ -1047,6 +1048,10 @@ export default function DMEDashboard() {
     const d = data.snapshots.findLast(s => s.t != null), k = klrData.snapshots.at(-1);
     return { dme: d?.iram ?? null, klr: k?.ram ?? null };
   }, [liveUrl, data.snapshots, klrData.snapshots]);
+  // Live: the IRAM / KLR RAM views' memory editors write through the sim's
+  // poke command; they show (and compare with) the newest RAM image
+  const memEdit = useMemo(() => liveUrl ? { send: live.send, mem: liveMem, running: live.sim.state === 'running' } : null,
+                          [liveUrl, live.send, liveMem, live.sim.state]);
   useEffect(() => { if (liveUrl) { setShowLog(false); setLogFileName('live simulation'); } }, [liveUrl]);
   // Loading a static log leaves live mode: pauses the sim (LIVE reconnects
   // to it later, state intact) and hides the debug pane. ?live stays in the
@@ -1436,7 +1441,7 @@ export default function DMEDashboard() {
     {t==='ports'    && <PortsTab ports={ports}
         logHasPorts={data.snapshots.some(s=>s.p1!==undefined)}
         logLoaded={data.snapshots.length>0} />}
-    {t==='iram'     && <IRAMTab iram={{...iram, ...(snap._prevAfm!=null?{0x10:snap._prevAfm}:{}), ...(snap._prevTps!=null?{0x16:snap._prevTps}:{})}} tooltip={tooltip} setTooltip={setTooltip} />}
+    {t==='iram'     && <IRAMTab iram={{...iram, ...(snap._prevAfm!=null?{0x10:snap._prevAfm}:{}), ...(snap._prevTps!=null?{0x16:snap._prevTps}:{})}} tooltip={tooltip} setTooltip={setTooltip} edit={memEdit} />}
     <CursorContext.Provider value={v.follow ? feed.t : snap.t}>
       {t==='diag'     && <DiagTab iram={iram} snap={snap} snapshots={feed.data.snapshots}
           onSeek={seekTo} range={zoom} setRange={setZoom} live={liveUrl ? live : null}
@@ -1471,7 +1476,7 @@ export default function DMEDashboard() {
     {t==='klr_ports'  && <KLRPortsTab klrData={klrData} klrIdx={klrIdx}
         logHasPorts={klrData.snapshots?.some(s=>s.p1!==undefined||s.p2!==undefined)}
         logLoaded={(klrData.snapshots?.length||0)+(klrData.status?.length||0)>0} />}
-    {t==='klr_iram'   && <KLRIRAMTab  klrData={klrData} klrIdx={klrIdx} />}
+    {t==='klr_iram'   && <KLRIRAMTab  klrData={klrData} klrIdx={klrIdx} edit={memEdit} />}
     {t==='klr_charts' && <KLRChartsTab klrData={feed.klrData} dmeSnaps={feed.data.snapshots} expect={feed.data.expect}
         range={zoom} setRange={setZoom}
         currentT={v.follow ? feed.klrT : klrData.phases?.[klrIdx]?.t} />}
@@ -2383,8 +2388,12 @@ const rowHex = e => e.bits === 16
   ? `${e.hi.toString(16).toUpperCase().padStart(2,'0')}h:${e.lo.toString(16).toUpperCase().padStart(2,'0')}h`
   : `${e.a.toString(16).toUpperCase().padStart(2,'0')}h`;
 
-function IRAMTab({ iram, tooltip, setTooltip }) {
+function IRAMTab({ iram, tooltip, setTooltip, edit }) {
   const [sub, setSub] = useState('all');
+  // live: the byte / 16-bit pair / flag bit being edited (MemEditor)
+  const [editing, setEditing] = useState(null);
+  const openEdit = t => { if (edit) { setTooltip(null); setEditing({ cpu: 'dme', ...t }); } };
+  const editCursor = edit ? 'pointer' : 'default';
   const subDef  = IRAM_SUBTABS.find(t=>t.key===sub) || IRAM_SUBTABS[0];
   // FLAGS: only the bit-flag bytes 20h-25h; 26h-29h are reserved/diag
   // bytes, not flags, so their bits are left out
@@ -2430,9 +2439,10 @@ function IRAMTab({ iram, tooltip, setTooltip }) {
               const hot    = tooltip?.a === entry.a;
               const col    = GROUPS[entry.g]?.color || C.textDim;
               return (
-                <div key={entry.a} style={S.memCell(hasVal,hot)}
+                <div key={entry.a} style={{...S.memCell(hasVal,hot),cursor:editCursor}}
                   onMouseEnter={()=>setTooltip({...entry,val})}
-                  onMouseLeave={()=>setTooltip(null)}>
+                  onMouseLeave={()=>setTooltip(null)}
+                  onClick={()=>openEdit({a:entry.a,bits:8,n:entry.n,d:entry.d})}>
                   <span style={{color:C.textDim,fontSize:'8px',display:'block'}}>
                     {entry.a.toString(16).toUpperCase().padStart(2,'0')}h
                   </span>
@@ -2449,7 +2459,7 @@ function IRAMTab({ iram, tooltip, setTooltip }) {
             })}
           </div>
           <div style={{color:C.textDim,fontSize:'9px',marginTop:'8px',textAlign:'right'}}>
-            hover any cell for full description
+            hover any cell for full description{edit ? ' · click one to change its value' : ''}
           </div>
         </div>
       )}
@@ -2498,7 +2508,9 @@ function IRAMTab({ iram, tooltip, setTooltip }) {
                       const bitLabel = BIT_LABELS[bitAddr] || '';
                       return (
                         <tr key={`${entry.a}-${bitN}`}
-                          style={{background:rowBg,borderBottom:`1px solid ${C.border}`}}>
+                          style={{background:rowBg,borderBottom:`1px solid ${C.border}`,cursor:editCursor}}
+                          title={edit ? 'Click to change this flag' : undefined}
+                          onClick={()=>openEdit({a:entry.a,bit:bitN,bits:1,n:bitLabel,d:BIT_DESC[bitAddr]})}>
                           <td style={{padding:'3px 8px',color:C.textDim,whiteSpace:'nowrap',fontSize:'10px'}}>
                             {bitAddr >= 0 ? `bit${bitAddr.toString(16).toUpperCase().padStart(2,'0')}h` : '--'}
                           </td>
@@ -2568,9 +2580,11 @@ function IRAMTab({ iram, tooltip, setTooltip }) {
                   }
                   return (
                     <tr key={entry.a}
-                      style={{background:rowBg,borderBottom:`1px solid ${C.border}`}}
+                      style={{background:rowBg,borderBottom:`1px solid ${C.border}`,cursor:editCursor}}
                       onMouseEnter={()=>setTooltip({...entry,val})}
-                      onMouseLeave={()=>setTooltip(null)}>
+                      onMouseLeave={()=>setTooltip(null)}
+                      onClick={()=>openEdit(w16 ? {a:entry.a,hi:entry.hi,lo:entry.lo,bits:16,n:entry.n,d:entry.d}
+                                                : {a:entry.a,bits:8,n:entry.n,d:entry.d})}>
                       <td style={{padding:'4px 8px',color:C.textDim,whiteSpace:'nowrap'}}>
                         <span style={{color:col}}>{w16
                           ? `0x${entry.hi.toString(16).toUpperCase().padStart(2,'0')}:${entry.lo.toString(16).toUpperCase().padStart(2,'0')}`
@@ -2605,7 +2619,7 @@ function IRAMTab({ iram, tooltip, setTooltip }) {
         </div>
       )}
 
-      {/* Tooltip overlay (used in both views) */}
+      {editing && <MemEditor target={editing} edit={edit} onClose={()=>setEditing(null)} />}
     </div>
   );
 }
@@ -4430,8 +4444,12 @@ function KLRPortsTab({ klrData, klrIdx, logHasPorts, logLoaded }) {
 // Displays the full 128-byte 8048 RAM dump from the KLR: [DS] snapshot
 // nearest to the current KLR scrubber position, plus any named
 // locations available from KLR: [STATUS] ramVals.
-function KLRIRAMTab({ klrData, klrIdx }) {
+function KLRIRAMTab({ klrData, klrIdx, edit }) {
   const [sub, setSub] = useState('grid');
+  // live: the byte being edited (MemEditor)
+  const [editing, setEditing] = useState(null);
+  const openEdit = a => { if (edit) setEditing({ cpu: 'klr', a, bits: 8, n: KLR_KNOWN[a]?.n, d: KLR_KNOWN[a]?.d }); };
+  const editCursor = edit ? 'pointer' : 'default';
 
   const phases   = klrData?.phases ?? [];
   const currentT = phases[klrIdx]?.t ?? Infinity;
@@ -4502,7 +4520,7 @@ function KLRIRAMTab({ klrData, klrIdx }) {
         <div style={S.panel}>
           <div style={S.panelTitle}>
             8048 RAM — 128 BYTES &nbsp;
-            <span style={{color:C.textDim,fontSize:'8px'}}>hover for details · blue = known location</span>
+            <span style={{color:C.textDim,fontSize:'8px'}}>hover for details · blue = known location{edit ? ' · click a byte to change it' : ''}</span>
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(16,1fr)',gap:'2px',marginBottom:'2px'}}>
             {Array.from({length:16},(_,i)=>(
@@ -4522,8 +4540,9 @@ function KLRIRAMTab({ klrData, klrIdx }) {
                   style={{
                     background: hasV ? (known?'#001a22':'#0a150a') : '#060d06',
                     border:`1px solid ${hasV?(known?'#44aaff':'#1a3a1a'):C.border}`,
-                    borderRadius:'2px',padding:'3px 2px',textAlign:'center',cursor:'default',
-                  }}>
+                    borderRadius:'2px',padding:'3px 2px',textAlign:'center',cursor:editCursor,
+                  }}
+                  onClick={()=>openEdit(addr)}>
                   <div style={{color:C.textDim,fontSize:'7px'}}>{addr.toString(16).toUpperCase().padStart(2,'0')}h</div>
                   <div style={{color:hasV?(known?'#44aaff':C.textBright):'#335533',fontSize:'10px',fontWeight:'bold'}}>
                     {hasV?h2(val):'--'}
@@ -4544,7 +4563,7 @@ function KLRIRAMTab({ klrData, klrIdx }) {
       {sub==='known' && (
         <div style={S.panel}>
           <div style={S.panelTitle}>KNOWN KLR RAM LOCATIONS &nbsp;
-            <span style={{color:C.textDim,fontSize:'8px'}}>blue border = has value · dim = no data yet</span>
+            <span style={{color:C.textDim,fontSize:'8px'}}>blue border = has value · dim = no data yet{edit ? ' · click one to change it' : ''}</span>
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))',gap:'4px',marginTop:'6px'}}>
             {Object.entries(KLR_KNOWN).map(([addr,info])=>{
@@ -4558,8 +4577,9 @@ function KLRIRAMTab({ klrData, klrIdx }) {
                   style={{
                     background: hasV ? '#001a22' : '#060d06',
                     border:`1px solid ${hasV?'#44aaff':C.border}`,
-                    borderRadius:'4px',padding:'5px 6px',
-                  }}>
+                    borderRadius:'4px',padding:'5px 6px',cursor:editCursor,
+                  }}
+                  onClick={()=>openEdit(a)}>
                   <div style={{color:'#44aaff',fontSize:'9px',fontWeight:'bold',
                                overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>
                     {info.n}
@@ -4649,6 +4669,7 @@ function KLRIRAMTab({ klrData, klrIdx }) {
           )}
         </div>
       )}
+      {editing && <MemEditor target={editing} edit={edit} onClose={()=>setEditing(null)} />}
     </div>
   );
 }
