@@ -28,6 +28,10 @@ export const TUTORIALS = [
     about: 'Saving the whole simulator at one moment of a live run, and starting again from there later.' },
   { id: 'regressions-modified-rom', file: 'regressions-modified-rom.mp4', title: 'How to Run Regression Tests on a Modified ROM',
     about: 'Running the regression suite on an edited ROM and comparing the results with the stock one.' },
+  { id: 'regression-snapshot', file: 'regression-snapshot.mp4', title: 'Loading a Regression Test and Creating a Snapshot for Debug',
+    about: 'Reviewing a regression log with LOAD LOG, then rerunning that test live and stopping it at a chosen moment.' },
+  { id: 'timeline', file: 'timeline.mp4', title: 'Using Timeline Graphs to Customize Charts',
+    about: 'The TIMELINE graphs of a whole run, and choosing the memory values the memory picker graph shows.' },
 ];
 
 export const tutorialUrl = t => `${TUTORIAL_BASE}/${encodeURIComponent(t.file)}`;
