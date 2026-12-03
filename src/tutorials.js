@@ -23,7 +23,7 @@ export const TUTORIAL_BASE = `https://github.com/${TUTORIAL_REPO}/releases/downl
 // source: the final cut that is uploaded as file (upload_tutorials.sh --from)
 export const TUTORIALS = [
   // In the order the page lists them
-  { id: 'overview', file: 'overview.mp4', source: 'overview_voiceover.mp4',
+  { id: 'overview', file: 'overview.mp4', source: 'overview_voiceover_v2.mp4',
     title: '951 Debugger Overview',
     about: 'What the simulator and debug console are, how the Verilog models run them, and what you can do with them.' },
   { id: 'install-macos', file: 'install-macos.mp4', source: 'install_macos_voiceover_v3.mp4',
