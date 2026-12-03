@@ -20,7 +20,11 @@ export const TUTORIAL_BASE = `https://github.com/${TUTORIAL_REPO}/releases/downl
 
 // id: the page's ?tutorials=<id> link; file: the release asset's name
 export const TUTORIALS = [
-  // The intros first, by number (Intro 1 to come)
+  // Installing first, then the intros by number, then the rest
+  { id: 'install-macos', file: 'install-macos.mp4', title: '951 Debugger Installation (MacOS)',
+    about: 'Installing the lite package on a Mac with the commands from the user manual.' },
+  { id: 'intro-1', file: 'intro-1-live-sim-log.mp4', title: 'Intro 1: Run a Live Simulation and Capture a Log File',
+    about: 'Loading the DME and KLR ROMs, running the live simulator and capturing a log of the run.' },
   { id: 'intro-2', file: 'intro-2-dme-tabs.mp4', title: 'Intro 2: Live Simulation DME Dashboard Tabs',
     about: 'Running the live simulator and the DME tabs: overview, key registers and flags, and ports.' },
   { id: 'intro-3', file: 'intro-3-debugging-dme.mp4', title: 'Intro 3: Debugging DME ROMs',
