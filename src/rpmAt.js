@@ -1,4 +1,5 @@
-// Shared by the KLR RPM MAPS tab and the Timeline tab's MEMORY vs RPM chart.
+// Shared by the KLR RPM MAPS tab, the Timeline tab's MEMORY vs RPM chart and
+// the live code windows' run bars.
 
 // Engine speed at time t from DME rows [{ t, rpm }] (time sorted), linear
 // between rows no more than 500 ms apart, else null

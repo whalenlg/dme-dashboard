@@ -12,6 +12,7 @@ import PerfPanel from "./PerfPanel.jsx";
 import { RomName, EditsList } from "./romEdits.jsx";
 import { NewSetupForm } from "./newSetup.jsx";
 import { MODIFIED, downloadBin } from "./romNames.js";
+import { rpmAtFn } from "./rpmAt.js";
 
 // ─────────────────────────────────────────────────────────────────
 //  LIVE PANEL — controls for a running simulator (see liveSim.js)
@@ -87,6 +88,9 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
   const [warnsHidden, setWarnsHidden] = useState(null);
   const newWarns = live.warnings !== warnsHidden;
   const tMs = (sim.tNs / 1e6).toFixed(3);
+  // Engine speed at the sim time, for the code windows' run bars
+  const rpmAt = useMemo(() => rpmAtFn(series.filter(p => p.rpm != null).map(p => ({ t: p.t, rpm: p.rpm }))), [series]);
+  const rpmNow = rpmAt(sim.tNs / 1e6);
   // CAPTURE LOG's last result (shown under the run bar until ✕)
   const [capRes, setCapRes] = useState(null);
   const captureRef = useRef(null);   // CaptureBox's capture, for the HISTORY FULL box
@@ -162,7 +166,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
                 sub={`live simulation · ${!connected ? 'OFFLINE' : sim.state} · t=${tMs} ms`}>
           {/* Fills the window: the listing and the trace share its height */}
           <div style={{textAlign:'left',display:'flex',flexDirection:'column',gap:'8px',height:'100%',minHeight:'520px'}}>
-            <RunBar cpu={cpu} sim={sim} connected={connected} running={running} send={send} restart={restart} />
+            <RunBar cpu={cpu} sim={sim} connected={connected} running={running} send={send} restart={restart} rpm={rpmNow} />
             <AsmPanel cpu={cpu} name={cpu === 'dme' ? 'DME 8051' : 'KLR 8048'} listing={asm[cpu]} pc={cpu === 'dme' ? sim.dmePc : sim.klrPc}
                       bps={bps[cpu]} conds={bpConds?.[cpu]} reason={sim.reason} trace={trace[cpu]} traceCtx={traceCtx?.[cpu]}
                       ram={mem?.[cpu]} regs={regs?.[cpu]} running={running} stopKey={stopKey} send={send}
@@ -325,7 +329,7 @@ function CaptureResult({ res, onClose }) {
 
 // ── Run / pause / step / run-to / restart, at the top of each code window ──
 const STATUS_ROOM = 440;   // px the run bar keeps for state, time and stop reason
-function RunBar({ cpu, sim, connected, running, send, restart }) {
+function RunBar({ cpu, sim, connected, running, send, restart, rpm }) {
   const [stepN, setStepN]   = useState(1);
   const [untilMs, setUntil] = useState('');
   const CPU = cpu.toUpperCase();
@@ -365,8 +369,15 @@ function RunBar({ cpu, sim, connected, running, send, restart }) {
         <span style={{color: !connected ? C.red : running ? C.textBright : C.amber, fontSize:'11px', minWidth:'80px', flex:'none'}}>
           ● {!connected ? 'OFFLINE' : sim.state.toUpperCase()}
         </span>
-        <span style={{color:C.textBright,fontFamily:"'Orbitron',monospace",fontSize:'13px',fontVariantNumeric:'tabular-nums',
-                      minWidth:'9.5em',flex:'none',whiteSpace:'nowrap'}}>t={(sim.tNs / 1e6).toFixed(3)} ms</span>
+        {/* the sim time, and the engine speed then under it */}
+        <span style={{display:'flex',flexDirection:'column',flex:'none',minWidth:'9.5em',lineHeight:1.25}}>
+          <span style={{color:C.textBright,fontFamily:"'Orbitron',monospace",fontSize:'13px',fontVariantNumeric:'tabular-nums',
+                        whiteSpace:'nowrap'}}>t={(sim.tNs / 1e6).toFixed(3)} ms</span>
+          <span style={{color:'#66ffaa',fontFamily:"'Orbitron',monospace",fontSize:'11px',fontVariantNumeric:'tabular-nums',
+                        whiteSpace:'nowrap'}}
+                title="Engine speed at this sim time, from the DME snapshots (between two snapshots: in proportion)">
+            {rpm == null ? '---' : Math.round(rpm)} rpm</span>
+        </span>
         {!running && <StopReason reason={sim.reason} />}
       </div>
       <div ref={ctrlRef} style={{display:'flex',gap:'8px',alignItems:'center',flex:'none',marginLeft:'auto'}}>
