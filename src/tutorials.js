@@ -25,7 +25,15 @@ export const TUTORIALS = [
   // In the order the page lists them
   { id: 'overview', file: 'overview.mp4', source: 'overview_voiceover_v2.mp4',
     title: '951 Debugger Overview',
-    about: 'What the simulator and debug console are, how the Verilog models run them, and what you can do with them.' },
+    about: 'What the simulator and debug console are, how the Verilog models run them, and what you can do with them.',
+    // Getting started: shown as links beside the video (href 'debugger': this
+    // dashboard when it's served locally, else the local bridge)
+    links: [
+      { label: 'Install', href: 'https://github.com/whalenlg/944turbo_dme_klr/blob/main/docs/USER_MANUAL.md#1-install' },
+      { label: 'ROM images', href: 'https://github.com/whalenlg/944turbo_dme_klr/blob/main/docs/USER_MANUAL.md#10-rom-images' },
+      { label: 'Load the debugger', href: 'debugger' },
+      { label: 'Tutorial videos', href: '?tutorials' },
+    ] },
   { id: 'install-macos', file: 'install-macos.mp4', source: 'install_macos_voiceover_v3.mp4',
     title: '951 Debugger Installation (MacOS)',
     about: 'Installing the lite package on a Mac with the commands from the user manual.' },
@@ -66,5 +74,11 @@ export const TUTORIALS = [
     title: 'Create and Reload Snapshots of Live Simulations',
     about: 'Saving the whole simulator at one moment of a live run, and starting again from there later.' },
 ];
+
+// The debugger itself: this site when it's the local bridge (or a dev
+// server), else the bridge's usual address
+export const debuggerUrl = () =>
+  /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname) ? import.meta.env.BASE_URL : 'http://localhost:8951/';
+export const linkHref = h => h === 'debugger' ? debuggerUrl() : h;
 
 export const tutorialUrl = t => `${TUTORIAL_BASE}/${encodeURIComponent(t.file)}`;
