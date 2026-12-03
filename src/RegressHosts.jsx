@@ -67,7 +67,7 @@ export default function RegressHosts({ url, state, locked, useHosts, setUseHosts
               onChange={e=>post({ host: h.host, port: h.port, enabled: e.target.checked })} />
             <span style={{color:C.text,width:'220px'}}>{h.id}</span>
             <label style={{color:C.textDim,fontSize:'10px',display:'flex',alignItems:'center',gap:'4px'}}>threads
-              <input type="number" min={1} max={64} defaultValue={h.threads} disabled={locked} style={{...inp,width:'48px'}}
+              <input type="number" min={1} max={h.maxThreads ?? 64} defaultValue={h.threads} disabled={locked} style={{...inp,width:'48px'}}
                 onBlur={e=>{ if (+e.target.value !== h.threads) post({ host: h.host, port: h.port, threads: +e.target.value }); }} />
             </label>
             <span style={{color:col,fontSize:'10px',flex:1,minWidth:'200px'}}>
