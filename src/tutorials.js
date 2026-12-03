@@ -20,7 +20,9 @@ export const TUTORIAL_BASE = `https://github.com/${TUTORIAL_REPO}/releases/downl
 
 // id: the page's ?tutorials=<id> link; file: the release asset's name
 export const TUTORIALS = [
-  // Installing first, then the intros by number, then the rest
+  // The overview, installing, then the intros by number, then the rest
+  { id: 'overview', file: 'overview.mp4', title: '951 Debugger Overview',
+    about: 'What the simulator and debug console are, how the Verilog models run them, and what you can do with them.' },
   { id: 'install-macos', file: 'install-macos.mp4', title: '951 Debugger Installation (MacOS)',
     about: 'Installing the lite package on a Mac with the commands from the user manual.' },
   { id: 'intro-1', file: 'intro-1-live-sim-log.mp4', title: 'Intro 1: Run a Live Simulation and Capture a Log File',
