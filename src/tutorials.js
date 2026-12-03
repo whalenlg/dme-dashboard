@@ -20,7 +20,11 @@ export const TUTORIAL_BASE = `https://github.com/${TUTORIAL_REPO}/releases/downl
 
 // id: the page's ?tutorials=<id> link; file: the release asset's name
 export const TUTORIALS = [
-  // The intros first, by number (Intro 1 to 3 to come)
+  // The intros first, by number (Intro 1 to come)
+  { id: 'intro-2', file: 'intro-2-dme-tabs.mp4', title: 'Intro 2: Live Simulation DME Dashboard Tabs',
+    about: 'Running the live simulator and the DME tabs: overview, key registers and flags, and ports.' },
+  { id: 'intro-3', file: 'intro-3-debugging-dme.mp4', title: 'Intro 3: Debugging DME ROMs',
+    about: 'The DME code window: jumping to a label, breakpoints, the stack, and stepping one instruction at a time.' },
   { id: 'intro-4', file: 'intro-4-klr-tabs.mp4', title: 'Intro 4: KLR Dashboard Tabs and Knock Input Control',
     about: 'The KLR tabs (overview, key registers, knock thresholds and retard), the KLR code debugger and the knock inputs.' },
   { id: 'intro-5', file: 'intro-5-load-log.mp4', title: 'Intro 5: Load and Review a Log File',
@@ -37,6 +41,8 @@ export const TUTORIALS = [
     about: 'Reviewing a regression log with LOAD LOG, then rerunning that test live and stopping it at a chosen moment.' },
   { id: 'timeline', file: 'timeline.mp4', title: 'Using Timeline Graphs to Customize Charts',
     about: 'The TIMELINE graphs of a whole run, and choosing the memory values the memory picker graph shows.' },
+  { id: 'label-names', file: 'label-names.mp4', title: 'How Do We Get Meaningful Label and Variable Names?',
+    about: 'Where the code window\'s routine and RAM names come from: the disassembly workbook kept for each ROM.' },
 ];
 
 export const tutorialUrl = t => `${TUTORIAL_BASE}/${encodeURIComponent(t.file)}`;
