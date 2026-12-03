@@ -39,6 +39,16 @@ export const DEFAULT_LIVE_URL = import.meta.env.VITE_LIVE_SAME_ORIGIN
   ? window.location.origin
   : 'http://127.0.0.1:8951';
 const FLUSH_MS = 150;   // handle queued bridge lines
+// Each dashboard tab keeps one connection open to the bridge for its live
+// feed (/events), and a browser opens at most 6 to one address. From the 6th
+// tab on (pages from github.io and from localhost alike), a tab's clicks
+// (POST /cmd) or its feed wait for a connection that never frees, so RUN and
+// PAUSE seem to do nothing.
+const STALL_MS = 4000;
+const tooManyTabs = (url, what) =>
+  `No answer from the simulator bridge to ${what} after ${STALL_MS / 1000} s. If the bridge is running, too many dashboard ` +
+  `tabs or windows are probably open: the browser allows only 6 connections to ${url} and each dashboard tab holds one. ` +
+  `Close the other dashboard tabs (and any other pages using the bridge), then reload this one.`;
 const LOG_MS = 500;     // hand new log lines to the parsers
 const MAX_IGN  = 40000; // [IGN] / [INJ] pulses kept per series (~8 sim minutes at idle)
 const MAX_REGS = 12000; // DME [REGS] lines kept (one per snapshot)
@@ -176,8 +186,13 @@ export function useLiveSim(url, onLogLines) {
     lines.current = []; reset.current = true; dirty.current = true;
     ignRef.current = { dme: [], klr: [], inj: [] };
     const es = new EventSource(`${url}/events`);
-    es.onopen = () => { setConnected(true); setError(null); };
-    es.onerror = () => { setConnected(false); setError(`Can't reach the simulator bridge at ${url}`); };
+    // Neither open nor failed after a while: the browser is holding the
+    // connection back, as it does when other tabs use up its connections to
+    // the bridge (a refused or missing bridge fails at once)
+    let settled = false;
+    const queued = setTimeout(() => { if (!settled) setError(tooManyTabs(url, 'the live feed')); }, STALL_MS);
+    es.onopen = () => { settled = true; setConnected(true); setError(null); };
+    es.onerror = () => { settled = true; setConnected(false); setError(`Can't reach the simulator bridge at ${url}`); };
     // Lines are queued and handled together on the flush tick, so a burst
     // of bridge messages costs one React render instead of one per line
     // (a render per line kept the page busy enough to freeze it).
@@ -354,19 +369,30 @@ export function useLiveSim(url, onLogLines) {
       .then(([dme, klr]) => setAsm({ dme, klr }));
     fetchSnaps();
 
-    return () => { es.close(); clearInterval(flush); setConnected(false); };
+    return () => { es.close(); clearInterval(flush); clearTimeout(queued); setConnected(false); };
+  }, [url]);
+
+  // A command the bridge hasn't answered in STALL_MS is most likely waiting
+  // in the browser for a free connection (see tooManyTabs): say so, and take
+  // the message down once it is answered
+  const watchStall = useCallback((p, what) => {
+    const msg = tooManyTabs(url, what);
+    const timer = setTimeout(() => setError(msg), STALL_MS);
+    const done = () => { clearTimeout(timer); setError(e => e === msg ? null : e); };
+    return p.then(r => { done(); return r; }, e => { done(); throw e; });
   }, [url]);
 
   const send = useCallback(cmd => {
     if (!url) return;
-    fetch(`${url}/cmd`, { method: 'POST', body: cmd })
+    watchStall(fetch(`${url}/cmd`, { method: 'POST', body: cmd }), `"${cmd.split('\n')[0]}"`)
       .then(r => { if (!r.ok) setError(`Simulator rejected "${cmd}" (HTTP ${r.status})`); })
       .catch(() => setError(`Can't reach the simulator bridge at ${url}`));
-  }, [url]);
+  }, [url, watchStall]);
 
   const restart = useCallback(() => {
-    if (url) fetch(`${url}/restart`, { method: 'POST' }).catch(() => setError(`Can't reach the simulator bridge at ${url}`));
-  }, [url]);
+    if (url) watchStall(fetch(`${url}/restart`, { method: 'POST' }), 'RESTART')
+      .catch(() => setError(`Can't reach the simulator bridge at ${url}`));
+  }, [url, watchStall]);
 
   // CAPTURE LOG: the run so far saved by the bridge as a regression-format
   // .dash.log (POST /capture, only while not running), with its basic checks:
