@@ -20,6 +20,11 @@ export const TUTORIAL_BASE = `https://github.com/${TUTORIAL_REPO}/releases/downl
 
 // id: the page's ?tutorials=<id> link; file: the release asset's name
 export const TUTORIALS = [
+  // The intros first, by number (Intro 1 to 3 to come)
+  { id: 'intro-4', file: 'intro-4-klr-tabs.mp4', title: 'Intro 4: KLR Dashboard Tabs and Knock Input Control',
+    about: 'The KLR tabs (overview, key registers, knock thresholds and retard), the KLR code debugger and the knock inputs.' },
+  { id: 'intro-5', file: 'intro-5-load-log.mp4', title: 'Intro 5: Load and Review a Log File',
+    about: 'Opening a saved log with LOAD LOG and stepping through the run on every tab.' },
   { id: 'rom-compare', file: 'rom-compare.mp4', title: 'Comparing ROM Images',
     about: 'COMPARE IMAGES: what differs between two DME or KLR ROM images.' },
   { id: 'rom-installation', file: 'rom-installation.mp4', title: 'ROM Installation',
