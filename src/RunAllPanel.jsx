@@ -156,8 +156,11 @@ export default function RunAllPanel({ url, state, onClose }) {
     if (next.length) o[t] = next; else delete o[t];
     return o;
   });
-  const maxW = lite ? Math.max(8, info?.cpus ?? 8) : 8;
-  const w = workers ?? Math.min(8, info?.cpus ?? 8);
+  // up to 75% of this machine's cores (the bridge cuts a count above
+  // that: corecap.mjs), and that many to start
+  const cpuN = info?.cpus > 0 ? info.cpus : 8;
+  const maxW = Math.min(64, Math.max(1, Math.floor(cpuN * 3 / 4)));
+  const w = Math.min(maxW, workers ?? maxW);
 
   const toggle = names => setSel(() => {
     const s = new Set(picked);
@@ -508,7 +511,7 @@ export default function RunAllPanel({ url, state, onClose }) {
               <div style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em',marginBottom:'4px'}}>{lite ? 'TESTS AT A TIME (-j)' : 'WORKERS (THREADS)'}</div>
               <input type="number" min={1} max={maxW} value={w} disabled={locked} style={{...inp,width:'60px'}}
                 onChange={e=>setWorkers(Math.min(maxW, Math.max(1, +e.target.value || 1)))} />
-              <span style={{color:C.textDim,fontSize:'10px',marginLeft:'8px'}}>{info.cpus} CPUs here; more than that doesn't help</span>
+              <span style={{color:C.textDim,fontSize:'10px',marginLeft:'8px'}}>{info.cpus} CPUs here: 1 to {maxW} (75% of them)</span>
             </div>
             <div>
               <div style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em',marginBottom:'4px'}}>SNAPSHOT INTERVAL</div>
@@ -619,7 +622,7 @@ export default function RunAllPanel({ url, state, onClose }) {
                 title="Tests at a time on each machine, from the next test that starts; a test already running ends as it would have">THREADS</span>
               {stepper('local', run.threads.local, 1, run.threads.maxLocal, 'here',
                 `Tests at a time on this machine (1 to ${run.threads.maxLocal})${suiteKeys.length > 1 ? ', shared by every suite' : ''}`)}
-              {Object.entries(run.threads.hosts ?? {}).map(([id, n]) => stepper(id, n, 0, 64, id,
+              {Object.entries(run.threads.hosts ?? {}).map(([id, n]) => stepper(id, n, 0, run.threads.maxHosts?.[id] ?? 64, id,
                 `Tests at a time on the regression host ${id} (0: no more tests there)`))}
             </div>}
             {run.running && run.cancels && <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'6px 8px',margin:'6px 0 0 82px'}}>
