@@ -1626,6 +1626,8 @@ export default function DMEDashboard() {
           <button style={S.btn('s')} onClick={()=>setShowLog(true)}>LOAD LOG ▲</button>
           <a style={{...S.btn('s'),textDecoration:'none',display:'inline-block',lineHeight:'normal'}} href={MANUAL_URL} target="_blank" rel="noopener noreferrer"
             title="Open the user manual (log review, live mode, code debugger, snapshots) in a new tab">MANUAL ↗</a>
+          <a style={{...S.btn('s'),textDecoration:'none',display:'inline-block',lineHeight:'normal'}} href="?tutorials" target="_blank" rel="noopener noreferrer"
+            title="Open the tutorial videos in a new tab">TUTORIAL VIDEOS ↗</a>
         </div>
       </div>
 
