@@ -430,7 +430,13 @@ export default function RunAllPanel({ url, state, onClose }) {
             onClick={() => setPage('installer')}
             title="The OS installer tests (clean macOS / Windows VMs, an Arch container), on their own page">
             {ir?.running ? `◐ INSTALLER TESTS (${irDone}/${ir.tests.length})` : 'INSTALLER TESTS ▶'}</button>}
-          <button style={{...btn('s'),marginLeft:mode ? 0 : 'auto',padding:'3px 10px'}} onClick={onClose}
+          <a style={{...btn('s'),marginLeft:mode ? 0 : 'auto',padding:'3px 10px',textDecoration:'none',display:'inline-block',lineHeight:'normal'}}
+            href={`${DOCS_URL}/${info?.manual ?? 'docs/USER_MANUAL.md'}`} target="_blank" rel="noopener noreferrer"
+            title={`Open the ${lite ? 'user' : 'developer'} manual in a new tab`}>MANUAL ↗</a>
+          <a style={{...btn('s'),padding:'3px 10px',textDecoration:'none',display:'inline-block',lineHeight:'normal'}}
+            href="?tutorials" target="_blank" rel="noopener noreferrer"
+            title="Open the tutorial videos in a new tab">TUTORIAL VIDEOS ↗</a>
+          <button style={{...btn('s'),padding:'3px 10px'}} onClick={onClose}
             title="Close; a run keeps going on the bridge">CLOSE ✕</button>
         </div>
         {err && <div style={{...box,color:C.amber}}>{err}</div>}
