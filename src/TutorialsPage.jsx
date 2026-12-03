@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TUTORIALS, TUTORIAL_REPO, TUTORIAL_TAG, tutorialUrl } from "./tutorials.js";
+import { TUTORIALS, TUTORIAL_REPO, TUTORIAL_TAG, tutorialUrl, linkHref } from "./tutorials.js";
 import { Footer } from "./footer.jsx";
 
 // ─────────────────────────────────────────────────────────────────
@@ -86,6 +86,17 @@ export default function TutorialsPage() {
               <a href={tutorialUrl(cur)} style={{color:'#66ddaa',textDecoration:'none'}}
                 title="Download the video (MP4)">DOWNLOAD ↓</a>
             </div>
+            {cur.links && (
+              <div style={{display:'flex',gap:'18px',flexWrap:'wrap',justifyContent:'center',marginTop:'10px',fontSize:'12px'}}>
+                <span style={{color:C.textDim}}>Getting started:</span>
+                {cur.links.map(l => {
+                  const href = linkHref(l.href);
+                  const external = /^https?:/.test(href) && !href.startsWith(window.location.origin);
+                  return <a key={l.label} href={href} style={{color:'#66ddaa'}}
+                    {...(external ? { target:'_blank', rel:'noopener noreferrer' } : {})}>{l.label}</a>;
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

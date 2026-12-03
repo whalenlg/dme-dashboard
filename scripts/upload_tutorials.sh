@@ -4,7 +4,12 @@
 #  the public release repo, where the TUTORIAL VIDEOS page plays them from
 #  (see src/tutorials.js)
 #
-#  Usage: scripts/upload_tutorials.sh <video.mp4> [<name.mp4>=<video.mp4>] ...
+#  Usage: scripts/upload_tutorials.sh --from <folder> [<id> ...]
+#         scripts/upload_tutorials.sh <video.mp4> [<name.mp4>=<video.mp4>] ...
+#
+#  --from: every video of src/tutorials.js (or only those ids), each entry's
+#  final cut ("source", found anywhere under <folder>) uploaded as its
+#  "file". Stops before uploading anything if a source is missing.
 #
 #    scripts/upload_tutorials.sh rom-compare.mp4
 #    scripts/upload_tutorials.sh rom-compare.mp4=~/Movies/rom_compare_v5.mp4
@@ -27,7 +32,23 @@ set -euo pipefail
 REPO="${TUTORIAL_REPO:-whalenlg/dmeklr-lite}"
 TAG="${TUTORIAL_TAG:-tutorials}"
 
-[ $# -gt 0 ] || { sed -n '3,15p' "$0" | sed 's/^#  \{0,1\}//'; exit 1; }
+[ $# -gt 0 ] || { sed -n '3,20p' "$0" | sed 's/^#  \{0,1\}//'; exit 1; }
+
+# --from <folder> [ids]: NAME=PATH pairs from src/tutorials.js's entries
+if [ "$1" = "--from" ]; then
+    [ $# -ge 2 ] && [ -d "$2" ] || { echo "upload_tutorials: --from needs a folder" >&2; exit 1; }
+    dir="$2"; shift 2
+    list="$(dirname "$0")/../src/tutorials.js"
+    pairs=()
+    while IFS='|' read -r id file src; do
+        if [ $# -gt 0 ]; then case " $* " in *" $id "*) ;; *) continue ;; esac; fi
+        path=$(find "$dir" -name "$src" -type f | head -1)
+        [ -n "$path" ] || { echo "upload_tutorials: $id: no $src under $dir" >&2; exit 1; }
+        pairs+=("$file=$path")
+    done < <(sed -nE "s/.*id: '([^']+)', file: '([^']+)', source: '([^']+)'.*/\1|\2|\3/p" "$list")
+    [ ${#pairs[@]} -gt 0 ] || { echo "upload_tutorials: no matching entries in $list" >&2; exit 1; }
+    set -- "${pairs[@]}"
+fi
 command -v gh >/dev/null || { echo "upload_tutorials: needs the GitHub CLI (gh)" >&2; exit 1; }
 
 if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
