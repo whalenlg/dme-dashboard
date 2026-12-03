@@ -29,8 +29,8 @@ export const TUTORIALS = [
     // Getting started: shown as links beside the video (href 'debugger': this
     // dashboard when it's served locally, else the local bridge)
     links: [
-      { label: 'Install', href: 'https://github.com/whalenlg/944turbo_dme_klr/blob/main/docs/USER_MANUAL.md#1-install' },
-      { label: 'ROM images', href: 'https://github.com/whalenlg/944turbo_dme_klr/blob/main/docs/USER_MANUAL.md#10-rom-images' },
+      { label: 'Install', href: 'https://github.com/whalenlg/dmeklr-lite/blob/main/docs/USER_MANUAL.md#1-install' },
+      { label: 'ROM images', href: 'https://github.com/whalenlg/dmeklr-lite/blob/main/docs/USER_MANUAL.md#10-rom-images' },
       { label: 'Load the debugger', href: 'debugger' },
       { label: 'Tutorial videos', href: '?tutorials' },
     ] },
@@ -43,7 +43,7 @@ export const TUTORIALS = [
   { id: 'intro-1', file: 'intro-1-live-sim-log.mp4', source: 'intro1_voiceover.mp4',
     title: 'Intro 1: Run a Live Simulation and Capture a Log File',
     about: 'Loading the DME and KLR ROMs, running the live simulator and capturing a log of the run.' },
-  { id: 'intro-2', file: 'intro-2-dme-tabs.mp4', source: 'intro2_voiceover.mp4',
+  { id: 'intro-2', file: 'intro-2-dme-tabs.mp4', source: 'intro2_voiceover_v2.mp4',
     title: 'Intro 2: Live Simulation DME Dashboard Tabs',
     about: 'Running the live simulator and the DME tabs: overview, key registers and flags, and ports.' },
   { id: 'intro-3', file: 'intro-3-debugging-dme.mp4', source: 'intro3_voiceover_v2.mp4',
