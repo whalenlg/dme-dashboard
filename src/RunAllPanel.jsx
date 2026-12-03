@@ -156,11 +156,11 @@ export default function RunAllPanel({ url, state, onClose }) {
     if (next.length) o[t] = next; else delete o[t];
     return o;
   });
-  // up to every core here (the bridge cuts a count above them); 75% of
-  // them to start, so the machine stays usable unless asked otherwise
+  // up to 75% of this machine's cores (the bridge cuts a count above
+  // that: corecap.mjs), and that many to start
   const cpuN = info?.cpus > 0 ? info.cpus : 8;
-  const maxW = Math.min(64, cpuN);
-  const w = workers ?? Math.max(1, Math.floor(cpuN * 3 / 4));
+  const maxW = Math.min(64, Math.max(1, Math.floor(cpuN * 3 / 4)));
+  const w = Math.min(maxW, workers ?? maxW);
 
   const toggle = names => setSel(() => {
     const s = new Set(picked);
@@ -511,7 +511,7 @@ export default function RunAllPanel({ url, state, onClose }) {
               <div style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em',marginBottom:'4px'}}>{lite ? 'TESTS AT A TIME (-j)' : 'WORKERS (THREADS)'}</div>
               <input type="number" min={1} max={maxW} value={w} disabled={locked} style={{...inp,width:'60px'}}
                 onChange={e=>setWorkers(Math.min(maxW, Math.max(1, +e.target.value || 1)))} />
-              <span style={{color:C.textDim,fontSize:'10px',marginLeft:'8px'}}>{info.cpus} CPUs here (1 to {maxW}); more than that doesn't help</span>
+              <span style={{color:C.textDim,fontSize:'10px',marginLeft:'8px'}}>{info.cpus} CPUs here: 1 to {maxW} (75% of them)</span>
             </div>
             <div>
               <div style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em',marginBottom:'4px'}}>SNAPSHOT INTERVAL</div>
