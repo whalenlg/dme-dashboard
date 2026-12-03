@@ -43,6 +43,8 @@ export const TUTORIALS = [
     about: 'Running the regression suite on an edited ROM and comparing the results with the stock one.' },
   { id: 'regression-snapshot', file: 'regression-snapshot.mp4', title: 'Loading a Regression Test and Creating a Snapshot for Debug',
     about: 'Reviewing a regression log with LOAD LOG, then rerunning that test live and stopping it at a chosen moment.' },
+  { id: 'debug-log', file: 'debug-log.mp4', title: 'Debugging Starting with a Log File',
+    about: 'Finding a moment worth debugging in a log, then rerunning the same test in the debugger stopped at that time.' },
   { id: 'timeline', file: 'timeline.mp4', title: 'Using Timeline Graphs to Customize Charts',
     about: 'The TIMELINE graphs of a whole run, and choosing the memory values the memory picker graph shows.' },
   { id: 'label-names', file: 'label-names.mp4', title: 'How Do We Get Meaningful Label and Variable Names?',
