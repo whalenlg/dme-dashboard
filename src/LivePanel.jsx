@@ -698,7 +698,10 @@ function InputsPanel({ inputs, send }) {
                    onChange={e => setDraft(dr => ({ ...dr, [d.k]: +e.target.value }))}
                    onPointerUp={e => commit(d.k, e.target.value)}
                    onKeyUp={e => commit(d.k, e.target.value)}
-                   style={{width:'100%',accentColor: isAuto ? C.blue : '#00cc66',opacity: isAuto || scripted ? 0.5 : 1}} />
+                   style={{width:'100%',accentColor: isAuto ? C.blue : '#00cc66',opacity: isAuto || scripted ? 0.5 : 1,
+                           // NTC: a higher raw byte is colder, so run the slider right to left (cold left, hot right).
+                           // Only the drawing flips; the value sent is still the raw byte.
+                           direction: d.ntc ? 'rtl' : undefined}} />
             )}
             {d.hint && !scripted && <div style={{color:'#779977',fontSize:'8px'}}>{d.hint}</div>}
             {(d.k === 'cat' || d.k === 'o2') && inputs.cat === 1 &&
