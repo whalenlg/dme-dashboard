@@ -657,6 +657,10 @@ function InputsPanel({ inputs, send }) {
         const isScript = cur === 'script';
         const val = draft[d.k] ?? (isAuto || isScript ? null : cur);
         const max = d.max ?? 255, min = d.min ?? 0;
+        // NTC: a higher raw byte is colder, so the slider runs on min + max − raw
+        // (cold left, hot right). The same flip turns a position back into the raw
+        // byte, which is what the readout shows and the bridge is sent.
+        const pos = v => d.ntc ? min + max - v : v;
         return (
           <div key={d.k} style={{marginBottom:'6px'}}>
             <div style={{display:'flex',gap:'6px',alignItems:'center',fontSize:'10px'}}>
@@ -693,15 +697,12 @@ function InputsPanel({ inputs, send }) {
                 ))}
               </div>
             ) : (
-            <input type="range" min={min} max={max} step={d.step ?? 1} value={val ?? min}
+            <input type="range" min={min} max={max} step={d.step ?? 1} value={pos(val ?? (d.ntc ? max : min))}
                    disabled={cur == null || scripted}
-                   onChange={e => setDraft(dr => ({ ...dr, [d.k]: +e.target.value }))}
-                   onPointerUp={e => commit(d.k, e.target.value)}
-                   onKeyUp={e => commit(d.k, e.target.value)}
-                   style={{width:'100%',accentColor: isAuto ? C.blue : '#00cc66',opacity: isAuto || scripted ? 0.5 : 1,
-                           // NTC: a higher raw byte is colder, so run the slider right to left (cold left, hot right).
-                           // Only the drawing flips; the value sent is still the raw byte.
-                           direction: d.ntc ? 'rtl' : undefined}} />
+                   onChange={e => setDraft(dr => ({ ...dr, [d.k]: pos(+e.target.value) }))}
+                   onPointerUp={e => commit(d.k, pos(+e.target.value))}
+                   onKeyUp={e => commit(d.k, pos(+e.target.value))}
+                   style={{width:'100%',accentColor: isAuto ? C.blue : '#00cc66',opacity: isAuto || scripted ? 0.5 : 1}} />
             )}
             {d.hint && !scripted && <div style={{color:'#779977',fontSize:'8px'}}>{d.hint}</div>}
             {(d.k === 'cat' || d.k === 'o2') && inputs.cat === 1 &&
