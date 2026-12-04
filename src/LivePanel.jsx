@@ -4,7 +4,7 @@ import { thin, syncNearest, inRange } from "./thin.js";
 import { useZoom, zoomHandlers, ZoomBox, DragArea, ZoomBar } from "./zoom.jsx";
 import { dmeOperandValues, klrOperandValues, decodeStack, cameFrom, traceState, STACK } from "./asmValues.js";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { memName } from "./memDefs.js";
+import { memName, ntcRawToC } from "./memDefs.js";
 import { MemSearch } from "./memSearch.jsx";
 import { Popout } from "./popout.jsx";
 import RomCompare from "./RomCompare.jsx";
@@ -38,8 +38,8 @@ const INPUTS = [
   { k:'boost',     label:'BOOST MAP (KLR ch4)', auto:true, max:0xF5, pin:0x85, hint:'auto = MAP model (vacuum below boost onset, then the boost table) · max F5 ≈ +16 psi' },
   { k:'fuel_qual', label:'FQS (ch7)',    positions:[0x00,0x3B,0x5A,0x75,0x81,0x91,0x9C,0xA7],
     hint:'switch position (ch7 raw 00…A7, as the FQS0..7 tests); also scales model fuel energy' },
-  { k:'coolant',   label:'COOLANT (ch3)', hint:'31 ≈85°C/184°F default · 68 ≈48°C · C0 ≈−2°C · 00 shorted' },
-  { k:'airtemp',   label:'AIR TEMP (ch2)', hint:'9E ≈20°C default · 50 ≈62°C · 00 shorted' },
+  { k:'coolant',   label:'COOLANT (ch3)', ntc:true, hint:'31 ≈85°C/184°F default · 68 ≈48°C · C0 ≈−2°C · 00 shorted' },
+  { k:'airtemp',   label:'AIR TEMP (ch2)', ntc:true, hint:'9E ≈20°C default · 50 ≈62°C · 00 shorted' },
   { k:'battery',   label:'BATTERY (ch1)', hint:'V ≈ raw×0.0526+2.13', volts:true },
   // ch4 is the altitude switch plus the region coding plug. The ROM looks
   // 14h up in the 4-band table at 1296h (edges 2E / 80 / C8) and writes
@@ -669,7 +669,7 @@ function InputsPanel({ inputs, send }) {
                   : d.positions ? (d.positions.includes(val)
                       ? `${d.names ? d.names[d.positions.indexOf(val)] : `pos ${d.positions.indexOf(val)}`} (0x${hx(val)})`
                       : `0x${hx(val)}`)
-                  : `0x${hx(val)} (${val})${d.volts ? ` ${(val * 0.05263 + 2.132).toFixed(1)}V` : ''}`}
+                  : `0x${hx(val)} (${val})${d.volts ? ` ${(val * 0.05263 + 2.132).toFixed(1)}V` : ''}${d.ntc ? ` ${ntcRawToC(val)}°C` : ''}`}
               </span>
               {d.auto && !scripted && (
                 <label style={{color:C.blue,cursor:'pointer',marginLeft:'auto'}}>
