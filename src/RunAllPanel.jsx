@@ -18,6 +18,12 @@ import { useRegressHosts, usableThreads, romFolder } from "./runAll.js";
 //                             run goes, tests at a time here or on a host
 //    POST <url>/runall/cancel   {sim, rom, tests}: queued tests never start
 //                             (running ones end as they would have)
+//    POST <url>/runall/pause    no new test starts; once the running ones end
+//                             the run stops, paused (run.pause 'pausing', then
+//                             'paused'); /unpause takes it back while pausing
+//    POST <url>/runall/resume   go on with a paused run (also after a git pull
+//                             and a bridge restart: run.resumable); /discard
+//                             forgets it
 //    GET  <url>/runall/fqs?rom=<folder>  the FQS analysis (fqs_analysis.py)
 //                             of one ROM pair's dash logs as they are now
 //                             (developer install)
@@ -273,6 +279,16 @@ export default function RunAllPanel({ url, state, onClose }) {
     } catch (e) { alertLine(setBusy, `cancel: ${e.message}`); }
     refresh();
   };
+  // PAUSE / KEEP GOING / RESUME / DISCARD: a plain POST, its error on the line
+  const runPost = async (what, label) => {
+    setBusy(label);
+    try {
+      const r = await fetch(`${url}/runall/${what}`, { method:'POST' });
+      if (!r.ok) alertLine(setBusy, `${what}: ${await r.text() || r.status}`);
+      else setBusy(null);
+    } catch (e) { alertLine(setBusy, `${what}: ${e.message}`); }
+    refresh();
+  };
   const stop = async () => {
     setBusy('stopping');
     try { await fetch(`${url}/runall/stop`, { method:'POST' }); } catch { /* the next poll says */ }
@@ -406,9 +422,15 @@ export default function RunAllPanel({ url, state, onClose }) {
     </span>
   );
 
-  const stepIcon = s => s.state === 'running' ? '◐' : s.state === 'done' ? '●' : s.state === 'skipped' ? '⊘' : s.state === 'stopped' ? '■' : '○';
+  const stepIcon = s => s.state === 'running' ? '◐' : s.state === 'done' ? '●' : s.state === 'skipped' ? '⊘' : s.state === 'stopped' ? '■' : s.state === 'paused' ? '❚❚' : '○';
   const overall = run ? (run.running ? Math.min(99.9, pctOf(run.done_s, run.total_s)) : run.exit === 0 ? 100 : pctOf(run.done_s, run.total_s)) : 0;
-  const runCol = !run ? C.grey : run.running ? C.blue : run.exit === 0 ? C.textBright : run.stopping ? C.amber : C.red;
+  const paused = !!run?.resumable;
+  const runCol = !run ? C.grey : run.running ? (run.pause ? C.amber : C.blue) : paused ? C.amber : run.exit === 0 ? C.textBright : run.stopping ? C.amber : C.red;
+  // PAUSE: a bridge that has it says run.pause; a developer run only up to its dashboard suites (steps 5-6 run to the end)
+  const canPause = !!run?.running && 'pause' in run && !(run.mode === 'dev' && run.cur >= 5);
+  const leftN = run ? suiteKeys.reduce((a, k) => a + suites[k].counts.queued, 0) : 0;
+  const runningN = run ? suiteKeys.reduce((a, k) => a + suites[k].counts.running, 0) : 0;
+  const totalElapsed = run ? run.elapsed_s + (run.prevElapsed_s ?? 0) : 0;
 
   // The INSTALLER TESTS page, in place of this one
   const ir = info?.installRun;
@@ -565,10 +587,27 @@ export default function RunAllPanel({ url, state, onClose }) {
         {/* ── Run controls + full-run progress ── */}
         <div style={box}>
           <div style={{display:'flex',alignItems:'center',gap:'12px',flexWrap:'wrap'}}>
+            {!active && paused && <>
+              <button style={btn('p', !!busy)} disabled={!!busy} onClick={() => runPost('resume', 'resuming')}
+                title="Go on with the paused run: the same options and thread counts, only the tests not checked yet (on the software as it is now: after a git pull and a bridge restart, the new code); the earlier verdicts stay">
+                {busy === 'resuming' ? 'RESUMING…' : `▶ RESUME (${leftN} test${leftN === 1 ? '' : 's'} left)`}</button>
+              <button style={btn('s', !!busy)} disabled={!!busy} onClick={() => runPost('discard', 'discarding')}
+                title="Forget the paused run (its logs stay); START runs the picked tests from the beginning">DISCARD</button>
+            </>}
             {!active
-              ? <button style={btn('p', !picked.size || !nSims || busy || noPair)} disabled={!picked.size || !nSims || !!busy || noPair} onClick={start}>
-                  {busy === 'starting' ? 'STARTING…' : `▶ START RUN (${picked.size} test${picked.size === 1 ? '' : 's'})`}</button>
+              ? <button style={btn(paused ? 's' : 'p', !picked.size || !nSims || busy || noPair)} disabled={!picked.size || !nSims || !!busy || noPair} onClick={start}
+                  title={paused ? 'A new run of the picked tests, from the beginning: the paused run is forgotten' : undefined}>
+                  {busy === 'starting' ? 'STARTING…' : `▶ START ${paused ? 'NEW ' : ''}RUN (${picked.size} test${picked.size === 1 ? '' : 's'})`}</button>
               : <button style={btn('r', !!busy)} disabled={!!busy} onClick={stop}>{busy === 'stopping' || run.stopping ? 'STOPPING…' : '■ STOP RUN'}</button>}
+            {active && run.pause === 'pausing'
+              ? <button style={{...btn('s', !!busy),borderColor:C.amber,color:C.amber}} disabled={!!busy} onClick={() => runPost('unpause', 'unpausing')}
+                  title="Take the pause back: the tests start again">▶ KEEP GOING</button>
+              : canPause && <button style={{...btn('s', !!busy),borderColor:C.amber,color:C.amber}} disabled={!!busy} onClick={() => runPost('pause', 'pausing')}
+                  title="Start no more tests: the running ones end as they would, then the run stops with the rest waiting. Then git pull, rebuild and restart the bridge if you like, and RESUME">❚❚ PAUSE</button>}
+            {active && run.pause === 'pausing' && <span style={{color:C.amber,fontSize:'10px'}}>
+              pausing: {runningN} running test{runningN === 1 ? '' : 's'} to finish, then it stops with {leftN} waiting</span>}
+            {!active && paused && <span style={{color:C.amber,fontSize:'10px'}}>
+              paused: git pull, rebuild and restart the bridge if you like, then RESUME</span>}
             {!active && <span style={{color:C.textDim,fontSize:'10px'}}>
               {fmtDur(simTotal)} simulated{nSims > 1 || multi ? ` per ${[nSims > 1 && 'simulator', multi && 'ROM pair'].filter(Boolean).join(' and ')}` : ''} · about {fmtDur(est)} at {WALL_PER_SIM_S} s per simulated second
               {' '}with {w} at a time{remoteW ? ` here + ${remoteW} on regression hosts` : ''}
@@ -611,8 +650,9 @@ export default function RunAllPanel({ url, state, onClose }) {
               <Bar pct={overall} color={runCol} height={16} label={`${overall.toFixed(1)}%`}
                 title="Simulated seconds done of every picked test's length, over all simulators" />
               <span style={{width:'210px',fontSize:'10px',color:runCol}}>
-                {run.running ? `${fmtDur(run.elapsed_s)} so far · ${run.eta_s != null ? `~${fmtDur(run.eta_s)} left` : 'estimating…'}`
-                  : `${run.stopping ? 'stopped' : run.exit === 0 ? 'finished' : `ended (exit ${run.exit})`} after ${fmtDur(run.elapsed_s)}`}
+                {run.running ? `${fmtDur(totalElapsed)} so far${run.pause ? ' · pausing' : ` · ${run.eta_s != null ? `~${fmtDur(run.eta_s)} left` : 'estimating…'}`}`
+                  : paused ? `paused after ${fmtDur(totalElapsed)} · ${leftN} test${leftN === 1 ? '' : 's'} left`
+                  : `${run.stopping ? 'stopped' : run.exit === 0 ? 'finished' : `ended (exit ${run.exit})`} after ${fmtDur(totalElapsed)}`}
               </span>
             </div>
             <div style={{color:C.textDim,fontSize:'10px',margin:'4px 0 0 82px',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}
@@ -642,9 +682,9 @@ export default function RunAllPanel({ url, state, onClose }) {
             <div style={{display:'flex',flexWrap:'wrap',gap:'4px 14px',margin:'8px 0 0 82px',fontSize:'10px'}}>
               {run.steps.map(s => (
                 <span key={s.n} title={s.note || undefined}
-                      style={{color:s.verdict ? VERDICT_COL[s.verdict] : s.state === 'running' ? C.blue : C.grey}}>
+                      style={{color:s.verdict ? VERDICT_COL[s.verdict] : s.state === 'running' ? C.blue : s.state === 'paused' ? C.amber : C.grey}}>
                   {stepIcon(s)} {run.steps.length > 1 ? `${s.n}/${run.steps.length} ` : ''}{s.label}
-                  {s.verdict ? ` · ${s.verdict}` : s.state === 'skipped' ? ' · skipped' : ''}
+                  {s.verdict ? ` · ${s.verdict}` : s.state === 'skipped' ? ' · skipped' : s.state === 'paused' ? ' · paused' : ''}
                 </span>
               ))}
             </div>
