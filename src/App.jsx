@@ -19,6 +19,7 @@ import { ATM_KPA, mapKpa, gaugePsi, boostParts, fmtBoost } from "./boost.js";
 import { useLiveSim, DEFAULT_LIVE_URL, parseProf } from "./liveSim.js";
 import PerfPanel from "./PerfPanel.jsx";
 import { useSimVersion, versionLabel } from "./version.js";
+import { parseHeaderLine, formatWarning, headerLabel } from "./logFormat.js";
 import LogList from "./LogList.jsx";
 import CompareLogsPanel from "./CompareLogs.jsx";
 import { thin, extent, inRange } from "./thin.js";
@@ -388,6 +389,9 @@ function dmeLogParser(max = {}) {
   // scripts put at the top of a dash.log (rom_stamp.py), or { file, sha: null }
   // from a full sim log's "DME: ROM loaded from <path>" lines; null in older logs
   let rom = null;
+  // header: the LOG: [HEADER] line (logFormat.js): log format, software,
+  // simulator; null in a log from before it (format 1)
+  let header = null;
   // prof: { dme, klr } from the DME:/KLR: [PROF] lines a regression run ends
   // with (the routine profile, parseProf), for the PERF windows; null if none
   let prof = null;
@@ -441,6 +445,7 @@ function dmeLogParser(max = {}) {
           if (last) { last.ser = r; out = null; }
         }
         else if (t.startsWith('REPLAY: [EXPECT]'))                         { const e = parseExpectLine(t); if (e) { insertByT(expect, e); out = null; } }
+        else if (t.startsWith('LOG: [HEADER]')) { header ??= parseHeaderLine(t); }
         else if (t.startsWith('DME: [ROM]') || t.startsWith('KLR: [ROM]')) {
           const m = t.match(/^(DME|KLR): \[ROM\] (\S+) sha=(\S+)/);
           if (m) rom = { ...rom, [m[1].toLowerCase()]: { file: m[2], sha: m[3] } };
@@ -483,7 +488,7 @@ function dmeLogParser(max = {}) {
     // same arrays otherwise. dropped: snapshots trimmed since the last call.
     result() {
       out ??= { snapshots: snapshots.slice(), phases: phases.slice(), expect: expect.slice() };
-      const r = { ...out, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, prof, dropped };
+      const r = { ...out, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, header, prof, dropped };
       dropped = 0;
       return r;
     },
@@ -493,8 +498,8 @@ function dmeLogParser(max = {}) {
 function parseLog(text) {
   const p = dmeLogParser();
   p.push(text.split('\n'));
-  const { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, prof } = p.result();
-  return { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, prof };
+  const { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, header, prof } = p.result();
+  return { snapshots, phases, expect, lookups, lookupsVer, klrLookups, klrLookupsVer, rom, header, prof };
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -1608,6 +1613,15 @@ export default function DMEDashboard() {
                 ROM: {['dme', 'klr'].filter(c => data.rom[c]).map((c, i) => <span key={c}>{i ? ' · ' : ''}{c.toUpperCase()}{' '}
                   <RomName path={data.rom[c].file} cpu={c} bridge={DEFAULT_LIVE_URL} title={`${data.rom[c].file} sha=${data.rom[c].sha}`} /></span>)}
               </span>}
+              {!liveUrl && (() => {
+                // The log's header (software, simulator), and a warning for
+                // an older log format (or none) than this dashboard reads
+                const hl = headerLabel(data.header), fw = formatWarning(data.header);
+                return <>
+                  {hl && <span style={{color:C.textDim,marginLeft:'10px'}} title={hl.tip}>SW: {hl.label}</span>}
+                  {fw && <span style={{color:'#ffaa33',marginLeft:'10px',fontWeight:'bold'}} title={fw.tip}>⚠ {fw.label}</span>}
+                </>;
+              })()}
             </div>
           )}
         </div>

@@ -1,3 +1,4 @@
+LOG: [HEADER] format=2 version=unknown commit=unknown sim=unknown dme=28PIN_DME_PERFORMANCE.mem klr=87KLR_951.mem upgraded=v1.0.11-14-g08211850
 DME: [ROM] 28PIN_DME_PERFORMANCE.mem sha=7838c5fc755f21c2 path=bin_images/dme/28PIN_DME_PERFORMANCE.mem
 KLR: [ROM] 87KLR_951.mem sha=8786778e44ce23d9 path=bin_images/klr/87KLR_951.mem
 KLR: [PHASE] t=0 ms  IGN_OUT low after KLR reset (port floated high during reset; later ones not logged)
