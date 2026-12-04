@@ -47,12 +47,31 @@ function partnerOf(l, logs) {
   return same.find(x => x.dir === order[l.dir]) ?? same[0] ?? null;
 }
 
+// A picker's columns (as LOAD LOG's list): heading, width (null: the rest),
+// sort value. Click a heading to sort by it, again to reverse.
+const PICK_COLS = [
+  { key:'name',  label:'Test',      width:null,    val:l => shortName(l).toLowerCase() },
+  { key:'sim',   label:'Simulator', width:'92px',  val:l => simOf(l.dir).toLowerCase() },
+  { key:'rom',   label:'ROM',       width:'90px',  val:l => String(l.rom ?? 'older').toLowerCase() },
+  { key:'mtime', label:'Modified',  width:'104px', val:l => l.mtime },
+];
+const pickColStyle = c => c.width ? { width:c.width, flexShrink:0 } : { flex:1, minWidth:0 };
+
 function LogPicker({ label, color, logs, sel, onPick }) {
   const [filter, setFilter] = useState('');
+  // Newest first to start, as LOAD LOG
+  const [sort, setSort] = useState({ key:'mtime', dir:-1 });
+  const sortBy = key => setSort(s => s.key === key ? { key, dir:-s.dir } : { key, dir:key === 'mtime' ? -1 : 1 });
   const shown = useMemo(() => {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-    return logs.filter(l => words.every(w => `${pathOf(l)} ${simOf(l.dir)}`.toLowerCase().includes(w)));
-  }, [logs, filter]);
+    const val = PICK_COLS.find(c => c.key === sort.key).val;
+    return logs.filter(l => words.every(w => `${pathOf(l)} ${simOf(l.dir)}`.toLowerCase().includes(w)))
+      .sort((a, b) => {
+        const x = val(a), y = val(b);
+        const c = typeof x === 'string' ? x.localeCompare(y, undefined, { numeric:true }) : x - y;
+        return sort.dir * c || b.mtime - a.mtime;
+      });
+  }, [logs, filter, sort]);
   return (
     <div style={{flex:1,minWidth:'280px'}}>
       <div style={{display:'flex',alignItems:'center',gap:'8px',marginBottom:'4px'}}>
@@ -62,6 +81,19 @@ function LogPicker({ label, color, logs, sel, onPick }) {
           aria-label={`Filter the logs for ${label}`} style={{...input,flex:1,minWidth:0}} />
       </div>
       <div style={{height:'170px',overflowY:'auto',border:`1px solid ${C.border}`,background:'#030803'}}>
+        <div style={{display:'flex',gap:'8px',padding:'2px 8px',fontSize:'10px',lineHeight:'14px',
+                     position:'sticky',top:0,zIndex:1,background:'#0a1a0a',borderBottom:`1px solid ${C.border}`}}>
+          {PICK_COLS.map(c => (
+            <span key={c.key} role="button" tabIndex={0}
+              aria-sort={sort.key === c.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}
+              title={`Sort by ${c.label.toLowerCase()}`}
+              onClick={() => sortBy(c.key)} onKeyDown={e => { if (e.key === 'Enter') sortBy(c.key); }}
+              style={{...pickColStyle(c),cursor:'pointer',userSelect:'none',letterSpacing:'0.08em',
+                      color:sort.key === c.key ? C.textBright : C.textDim}}>
+              {c.label}{sort.key === c.key ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}
+            </span>
+          ))}
+        </div>
         {shown.map(l => {
           const on = sel && pathOf(sel) === pathOf(l);
           return (
