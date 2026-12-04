@@ -20,6 +20,7 @@ import { useLiveSim, DEFAULT_LIVE_URL, parseProf } from "./liveSim.js";
 import PerfPanel from "./PerfPanel.jsx";
 import { useSimVersion, versionLabel } from "./version.js";
 import LogList from "./LogList.jsx";
+import CompareLogsPanel from "./CompareLogs.jsx";
 import { thin, extent, inRange } from "./thin.js";
 import { CursorContext, CursorLine } from "./cursor.jsx";
 import { useZoom, zoomHandlers, ZoomBox, DragArea, ZoomBar } from "./zoom.jsx";
@@ -1077,6 +1078,8 @@ export default function DMEDashboard() {
   useEffect(() => { if (liveUrl) { lastLiveUrl.current = liveUrl; setLiveParam(true); } }, [liveUrl]);
   // RUN REGRESSIONS: the regression suite on the bridge (RunAllPanel.jsx)
   const [showRunAll, setShowRunAll] = useState(false);
+  // COMPARE LOGS (LOAD LOG's button): two logs through compare_sim_logs.py on the bridge
+  const [showCompare, setShowCompare] = useState(false);
   // (the bridge last used for LIVE, or the default one)
   const [runAllUrl, setRunAllUrl] = useState(liveUrl || DEFAULT_LIVE_URL);
   // The version in the banner: the bridge's (the simulator's release), else this build's
@@ -1733,6 +1736,9 @@ export default function DMEDashboard() {
                 title="Run the regression suite (run_all.sh, or run_tests.py in the lite package) on the bridge, with progress">
                 {runAllLabel}
               </button>
+              <button style={S.btn('s')} onClick={()=>setShowCompare(true)}
+                title="Compare two of the regression logs (compare_sim_logs.py on the bridge) and plot where they differ">
+                COMPARE LOGS</button>
               <button style={S.btn('p')} title="Open a .dash.log file from disk"
                 onClick={()=>logFileRef.current?.click()}>BROWSE…</button>
             </div>
@@ -1743,6 +1749,9 @@ export default function DMEDashboard() {
       {/* RUN REGRESSIONS: after the LOAD LOG window so it opens on top of it
           (from the start page too); closing it returns to that window */}
       {showRunAll && <RunAllPanel url={runAllUrl} state={runAll} onClose={()=>setShowRunAll(false)} />}
+      {/* COMPARE LOGS: on top of the LOAD LOG window; closing it returns there */}
+      {showCompare && <CompareLogsPanel bridge={liveUrl ?? DEFAULT_LIVE_URL} onClose={()=>setShowCompare(false)}
+                        onOpen={(...args)=>{ setShowCompare(false); loadLogUrl(...args); }} />}
 
       {/* ── IRAM TOOLTIP ────────────────────────────────────── */}
       {!liveUrl && tooltip && <IRAMTooltip tip={tooltip} />}
