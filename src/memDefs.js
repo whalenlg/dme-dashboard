@@ -15,6 +15,24 @@ export const prpmToRpm = prpm => (prpm >= PRPM_MIN_VALID) ? prpm * PRPM_RPM_PER_
 // 8Ch ≈ 50 °C, A2h ≈ 65 °C). Same scale as the sim's ntc_celsius().
 export const ntcLinToC = v => Math.round(v * 165 / 255 - 40);
 
+// Raw NTC ADC byte (DME ch2 air / ch3 coolant, as the SIM INPUTS sliders
+// send it) → linearised byte, the way the firmware does it: complement the
+// ADC byte, then interpolate the 12-point NTC map at 12A6h (maps 1 and 2,
+// the same in the 86, 88S, 89 and performance images). Breakpoints are on
+// the complemented byte. Matches the sim's iram 12h/13h for every 8th count.
+const NTC_X = [0x27, 0x2B, 0x32, 0x3A, 0x49, 0x63, 0x98, 0xB4, 0xD0, 0xE0, 0xE7, 0xEA];
+const NTC_Y = [0x02, 0x13, 0x25, 0x34, 0x48, 0x5F, 0x89, 0xA2, 0xC3, 0xE0, 0xF3, 0xFB];
+export const ntcRawToLin = raw => {
+  const x = 255 - raw;
+  if (x <= NTC_X[0]) return NTC_Y[0];
+  const i = NTC_X.findIndex(b => b >= x);
+  if (i < 0) return NTC_Y[NTC_Y.length - 1];
+  const x0 = NTC_X[i - 1], y0 = NTC_Y[i - 1];
+  return y0 + Math.floor((NTC_Y[i] - y0) * (x - x0) / (NTC_X[i] - x0));
+};
+// Raw NTC ADC byte → °C
+export const ntcRawToC = raw => ntcLinToC(ntcRawToLin(raw));
+
 // DME iram[11h] battery ADC byte → volts (as on the Overview BATTERY tile)
 export const battRawToV = v => v * 0.05263 + 2.132;
 
