@@ -237,7 +237,7 @@ const BIT_DEFS = {
   0x04: ['ISV_INT_BLOCK_NEG', 'blocks integration when a negative ISV correction is clamped, or when load is below the Map 87 value'],
   0x05: ['ISV_PWM_OVF_SIGN', 'ISV PWM correction overflow sign (which way to clamp)'],
   0x06: ['ISV_FLARE_NEEDED', 'an idle flare is needed on return to idle'],
-  0x07: ['LAMBDA_ENABLE', 'master enable for closed loop lambda control; only set on US (cat/O2) cars'],
+  0x07: ['LAMBDA_ENABLE', 'master enable for closed loop lambda control; the inverse of REGION_CODE (25h.6): set for US and CA/Japan cars'],
   // iram[21h] — fuel cut, enrichment latches, injector state
   0x08: ['OVERLOAD_PRETIMER_RUN', 'the ~3 second overload pre-timer is running'],
   0x09: ['OVERLOAD_LOCKOUT_RUN', 'overload confirmed; the ~60 second lockout is running'],
@@ -276,7 +276,7 @@ const BIT_DEFS = {
   0x2A: ['MapLookFail', ''],
   0x2C: ['COLD_CRANK_LAMBDA_SEL', 'NTC II was below ~14.7C while cranking; selects the lambda enable temperature (US cars only)'],
   0x2D: ['COLD_CRANK_WARMUP_SEL', 'NTC II was below ~14.7C while cranking; selects between warmup maps 43 and 45 (US cars only)'],
-  0x2E: ['REGION_CODE', 'region coding: 0 = US, 1 = RoW'],
+  0x2E: ['REGION_CODE', 'region coding from ch4: 0 = US or CA/Japan, 1 = RoW or CH/Sweden (T0, the code plug, picks within each pair)'],
   0x2F: ['ALTITUDE_HIGH_FLAG', 'altitude sensor: 1 = above 1000M'],
   // iram[26h]
   0x37: ['DataPlug', ''],

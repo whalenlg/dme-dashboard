@@ -948,13 +948,12 @@ function dmeAt(snapshots, idx) {
   // Port bytes from the latest snapshot that logged them (the [DS]
   // lines; STATUS snapshots in between carry none), so the PORTS tab
   // holds its values between [DS] lines instead of blinking to '?'.
-  // T0 (P3.4): 1 = no cat
+  // T0 (P3.4): the region code plug, 1 = closed (CA/Japan or CH/Sweden)
   let ports = null;
   for (let i = idx; i >= 0; i--) {
     const s = snapshots[i];
     if (s && (s.p1 != null || s.p3 != null)) { ports = { p1:s.p1, p2:s.p2, p3:s.p3 }; break; }
   }
-  const noCat = ports?.p3 != null && ((ports.p3 >> 4) & 1) === 1;
   // Merged iram: current snap + fill gaps from nearest prior DS snapshot
   let iram = snap.iram ?? {};
   if (snapshots.length) {
@@ -967,7 +966,7 @@ function dmeAt(snapshots, idx) {
     iram = { ...base, ...(snap.iram ?? {}) };
   }
   return {
-    snap, noCat, iram, ports,
+    snap, iram, ports,
     fuelMsV:  fuelMs(snap),
     fuelNext: (((iram[0x4F]||0)<<8)|(iram[0x4E]||0))*2/1000,
     load16:   ((iram[0x46]||0)<<8)|(iram[0x47]||0),
@@ -1440,10 +1439,10 @@ export default function DMEDashboard() {
   // v: the scrubber position it shows (dmeAt's values, klrIdx, seekTo, and
   // follow: a live window on the newest data)
   const renderTab = (t, v) => {
-    const { snap, iram, noCat, ports, fuelMsV, fuelNext, load16, wu16, lmbd16, klrIdx, seekTo } = v;
+    const { snap, iram, ports, fuelMsV, fuelNext, load16, wu16, lmbd16, klrIdx, seekTo } = v;
     return (
     <>
-    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} noCat={noCat} p3={ports?.p3}
+    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} p3={ports?.p3}
       fuelMsV={fuelMsV} fuelNext={fuelNext} load16={load16} wu16={wu16} lmbd16={lmbd16}
       minmax={minmax} clEverActive={clEverActive} />}
     {t==='ports'    && <PortsTab ports={ports}
@@ -1876,7 +1875,7 @@ function LiveTabWindow({ entry, title, klr, snapshots, phases = NO_ROWS, renderT
 // ─────────────────────────────────────────────────────────────────
 //  OVERVIEW TAB
 // ─────────────────────────────────────────────────────────────────
-function OverviewTab({ snap, iram, isLive, noCat, p3, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
+function OverviewTab({ snap, iram, isLive, p3, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
   const f20=iram[0x20]??0, f21=iram[0x21]??0, f22=iram[0x22]??0, f23=iram[0x23]??0,
         f24=iram[0x24]??0, f25=iram[0x25]??0;
 
@@ -1990,12 +1989,7 @@ function OverviewTab({ snap, iram, isLive, noCat, p3, fuelMsV, fuelNext, load16,
   const metricsRow3 = [
     { lbl:'LOAD (49h)',    val:h2(iram[0x49]),                       unit:`map row ${iram[0x49]??'--'}`, col:'#88ccff', mmk:'load', addr:0x49 },
     { lbl:'ISV STEP',      val:h2(iram[0x7F]),                       unit:'hex',         col:'#ff44aa', mmk:'isv', addr:0x7F     },
-    // T0 (P3.4) = 1: no cat. A non-cat car has no O2 sensor, so the sim
-    // holds both O2 pins (P1.6/P1.7) at 0, the o2_disconnected state.
-    noCat ? { lbl:'EST. AFR',  val:estAFR ?? afrLabel, unit:'NO CAT · O2 DISCONNECTED', col:C.red, mmk:null, addr:null,
-              tip:'CAT not fitted (T0 / P3.4 = 1): a non-cat car has no O2 sensor, so both O2 pins ' +
-                  '(P1.6 / P1.7) are held at 0, the same state as the o2_disconnected test.' }
-          : { lbl:'EST. AFR',      val:estAFR ?? afrLabel,
+    { lbl:'EST. AFR',      val:estAFR ?? afrLabel,
                            unit:clActive ? `${afrLabel}  O2:${o2Lean?'LEAN':'RICH'}` : 'narrowband NB',
                            col:afrCol, mmk:null, addr:null },
     (() => {
@@ -2020,14 +2014,20 @@ function OverviewTab({ snap, iram, isLive, noCat, p3, fuelMsV, fuelNext, load16,
 
 
   // Control flags — from disassemble3.xlsx bit_mem sheet (all 48 documented bits, 0x20-0x25),
-  // after CAT_INSTALLED, which has no IRAM copy: the firmware reads the
-  // T0 pin (P3.4, 0 = cat fitted) directly each time (0639, 0A60, 0CD2,
-  // 0CED, 1D1A, 1FF3). Unknown (no port byte logged yet) shows as off.
-  const catKnown = p3 != null;
+  // after CODE_PLUG, which has no IRAM copy: the firmware reads the T0 pin
+  // (P3.4, the region code plug) directly each time (live: 1D1A, 1FF3; the
+  // dead copies 0639, 0A60, 0CD2, 0CED). Unknown (no port byte logged yet)
+  // shows as off.
+  const t0Known = p3 != null;
+  const t0 = t0Known ? (p3 >> 4) & 1 : 0;
+  const regionName = ((f25 >> 6) & 1) ? (t0 ? 'CH/Sweden' : 'RoW') : (t0 ? 'CA/Japan' : 'US');
   const flags = [
-    { name:'CAT_INSTALLED', val:catKnown && !((p3 >> 4) & 1) ? 1 : 0, col:'#66ffaa', addr:catKnown ? 'P3.4' : 'P3.4 ?',
-      desc:'catalytic converter fitted: the T0 pin (P3.4) is 0. 1 = no cat (no O2 sensor). Read directly by the firmware, ' +
-           'not latched in IRAM' + (catKnown ? '' : '. No port byte logged yet, so unknown') },
+    { name:'CODE_PLUG', val:t0, col:'#66ffaa', addr:t0Known ? 'P3.4' : 'P3.4 ?',
+      desc:'region code plug: the T0 pin (P3.4), 1 = closed. With REGION_CODE (25h.6) it picks the region: ' +
+           'US (0,0), CA/Japan (0,1), RoW (1,0), CH/Sweden (1,1)' + (t0Known ? `, now ${regionName}` : '') +
+           '. Not a cat switch: closed-loop lambda follows 25h.6 alone. With 25h.6 = 0 it picks lambda maps 65-67 for 62-64 (1D15); ' +
+           'with 25h.6 = 1 the +3 maps for +1 (1FF2). Read directly by the firmware, not latched in IRAM' +
+           (t0Known ? '' : '. No port byte logged yet, so unknown') },
     { name:'ISV_FLARE_VARIANT', val:(f20>>0)&1, col:'#66ffaa', addr:'20h.0', desc:'ISV flare variant: 0 = return to idle, 1 = startup' },
     { name:'init_flag', val:(f20>>1)&1, col:'#cc66ff', addr:'20h.1', desc:'at startup phase, a locally used init flag' },
     { name:'ISV_RPM_ERR_SIGN_LAMBDA_COND_CURRENT', val:(f20>>2)&1, col:'#66ffaa', addr:'20h.2', desc:'ISV idle rpm error sign: 1 = rpm too high, 0 = rpm too low. *reused for lambda:* current condition, 0 = lean, 1 = not lean' },
@@ -2035,7 +2035,7 @@ function OverviewTab({ snap, iram, isLive, noCat, p3, fuelMsV, fuelNext, load16,
     { name:'ISV_INT_BLOCK_NEG', val:(f20>>4)&1, col:'#66ffaa', addr:'20h.4', desc:'blocks integration when a negative ISV correction is clamped, or when load is below the Map 87 value' },
     { name:'ISV_PWM_OVF_SIGN', val:(f20>>5)&1, col:'#66ffaa', addr:'20h.5', desc:'ISV PWM correction overflow sign (which way to clamp)' },
     { name:'ISV_FLARE_NEEDED', val:(f20>>6)&1, col:'#66ffaa', addr:'20h.6', desc:'an idle flare is needed on return to idle' },
-    { name:'LAMBDA_ENABLE', val:(f20>>7)&1, col:'#44cccc', addr:'20h.7', desc:'master enable for closed loop lambda control; only set on US (cat/O2) cars' },
+    { name:'LAMBDA_ENABLE', val:(f20>>7)&1, col:'#44cccc', addr:'20h.7', desc:'master enable for closed loop lambda control: the inverse of REGION_CODE (25h.6), set for US and CA/Japan cars' },
     { name:'OVERLOAD_PRETIMER_RUN', val:(f21>>0)&1, col:'#ff88cc', addr:'21h.0', desc:'the ~3 second overload pre-timer is running' },
     { name:'OVERLOAD_LOCKOUT_RUN', val:(f21>>1)&1, col:'#ff88cc', addr:'21h.1', desc:'overload confirmed; the ~60 second lockout is running' },
     { name:'INJECTORS_ON', val:(f21>>2)&1, col:'#ff6644', addr:'21h.2', desc:'injectors are currently on' },
@@ -2074,7 +2074,7 @@ function OverviewTab({ snap, iram, isLive, noCat, p3, fuelMsV, fuelNext, load16,
     { name:'DiagNotSet', val:(f25>>3)&1, col:'#cc66ff', addr:'25h.3', desc:'bit 3 - 1= diagnostics mode not set, =0 when mode has been selected' },
     { name:'COLD_CRANK_LAMBDA_SEL', val:(f25>>4)&1, col:'#44cccc', addr:'25h.4', desc:'NTC II was below ~14.7C while cranking; selects the lambda enable temperature' },
     { name:'COLD_CRANK_WARMUP_SEL', val:(f25>>5)&1, col:'#ffcc44', addr:'25h.5', desc:'NTC II was below ~14.7C while cranking; selects between warmup maps 43 and 45' },
-    { name:'REGION_CODE', val:(f25>>6)&1, col:'#cc66ff', addr:'25h.6', desc:'region coding: 0 = US, 1 = RoW' },
+    { name:'REGION_CODE', val:(f25>>6)&1, col:'#cc66ff', addr:'25h.6', desc:'region coding from ch4 (14h via the 1296h table): 0 = US or CA/Japan, 1 = RoW or CH/Sweden (the 1.8k RoW plug); T0 (CODE_PLUG) picks between each pair' },
     { name:'ALTITUDE_HIGH_FLAG', val:(f25>>7)&1, col:'#ffcc44', addr:'25h.7', desc:'altitude sensor: 1 = above 1000M' },
   ];
 
