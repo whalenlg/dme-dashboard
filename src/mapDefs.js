@@ -2,8 +2,7 @@
 //  MAP / TABLE DEFINITIONS (MAPS tab)
 //  From the DME disassembly workbook (dme/disassemble/disassembleperformance.xlsx
 //  in whalenlg/944turbo_dme_klr), sheets Numbered Maps and Directly
-//  Addressed Tables. Rows that cover several maps (43-46, 62 / 65, ...) are
-//  split into one entry per map. Keep in step with the workbook by hand.
+//  Addressed Tables, one row per map. Keep in step with the workbook by hand.
 // ─────────────────────────────────────────────────────────────────
 
 // n: map number (R2 at map_lookup, decimal); addr: map address in the code ROM
@@ -41,10 +40,10 @@ export const NUMBERED_MAPS = [
   {"n": 40, "name": "MAP40_POST_START_ENR", "r2": "28h", "addr": "1566h", "axes": "13h", "purpose": "post-start enrichment below 65C", "covered": "fuel enrichments"},
   {"n": 41, "name": "MAP41_HEAT_SOAK_ENR", "r2": "29h", "addr": "1570h", "axes": "12h", "purpose": "heat soak enrichment above 65C", "covered": "fuel enrichments"},
   {"n": 42, "name": "MAP42_IAT_FUEL_CORR", "r2": "2Ah", "addr": "145Bh", "axes": "12h", "purpose": "intake air temperature fuel correction", "covered": "fuel enrichments"},
-  {"n": 43, "name": "MAP43_46_WARMUP_ENR", "r2": "2Bh", "addr": "1465h", "axes": "13h", "purpose": "warmup enrichment; 43/44 by region, 45/46 for cold cranking", "covered": "fuel enrichments"},
-  {"n": 44, "name": "MAP43_46_WARMUP_ENR", "r2": "2Ch", "addr": "17E8h", "axes": "13h", "purpose": "warmup enrichment; 43/44 by region, 45/46 for cold cranking", "covered": "fuel enrichments"},
-  {"n": 45, "name": "MAP43_46_WARMUP_ENR", "r2": "2Dh", "addr": "1B14h", "axes": "13h", "purpose": "warmup enrichment; 43/44 by region, 45/46 for cold cranking", "covered": "fuel enrichments"},
-  {"n": 46, "name": "MAP43_46_WARMUP_ENR", "r2": "2Eh", "addr": "1A00h", "axes": "13h", "purpose": "warmup enrichment; 43/44 by region, 45/46 for cold cranking", "covered": "fuel enrichments"},
+  {"n": 43, "name": "MAP43_WARMUP_ENR_US", "r2": "2Bh", "addr": "1465h", "axes": "13h", "purpose": "warmup enrichment, US (above -15 °C)", "covered": "fuel enrichments"},
+  {"n": 44, "name": "MAP44_WARMUP_ENR_ROW", "r2": "2Ch", "addr": "17E8h", "axes": "13h", "purpose": "warmup enrichment, RoW (rest of world)", "covered": "fuel enrichments"},
+  {"n": 45, "name": "MAP45_WARMUP_ENR_US_COLD", "r2": "2Dh", "addr": "1B14h", "axes": "13h", "purpose": "warmup enrichment, US (below -15 °C)", "covered": "fuel enrichments"},
+  {"n": 46, "name": "MAP46_WARMUP_ENR_CH", "r2": "2Eh", "addr": "1A00h", "axes": "13h", "purpose": "warmup enrichment, CH/Sweden", "covered": "fuel enrichments"},
   {"n": 47, "name": "MAP47_WARMUP_SCALE_PT_WOT", "r2": "2Fh", "addr": "1473h", "axes": "37h, 49h", "purpose": "warmup enrichment scaling, part throttle and WOT", "covered": "fuel enrichments"},
   {"n": 48, "name": "MAP48_WARMUP_SCALE_IDLE", "r2": "30h", "addr": "1486h", "axes": "37h", "purpose": "warmup enrichment scaling, idle", "covered": "fuel enrichments"},
   {"n": 49, "name": "MAP49_IDLE_FUEL", "r2": "31h", "addr": "1538h", "axes": "37h", "purpose": "idle fuel map", "covered": "fuel enrichments"},
@@ -56,12 +55,12 @@ export const NUMBERED_MAPS = [
   {"n": 58, "name": "MAP58_ISV_PGAIN", "r2": "3Ah", "addr": "1615h", "axes": "03h", "purpose": "idle correction P gain", "covered": "ISV routine"},
   {"n": 59, "name": "MAP59_ISV_PWM_COAST_ADJ", "r2": "3Bh", "addr": "161Fh", "axes": "37h", "purpose": "ISV PWM adjustment during coasting fuel cutoff", "covered": "ISV routine"},
   {"n": 60, "name": "MAP60_ISV_BASE_PWM", "r2": "3Ch", "addr": "1629h", "axes": "37h, 13h", "purpose": "base (feed-forward) ISV PWM", "covered": "ISV routine"},
-  {"n": 62, "name": "MAP62_65_LAMBDA_STEP_UNCHANGED", "r2": "3Eh", "addr": "1659h", "axes": "37h, 49h", "purpose": "lambda correction step, condition unchanged", "covered": "lambda"},
-  {"n": 63, "name": "MAP63_66_LAMBDA_STEP_TO_LEAN", "r2": "3Fh", "addr": "1694h", "axes": "37h, 49h", "purpose": "lambda correction step, changed to lean", "covered": "lambda"},
-  {"n": 64, "name": "MAP64_67_LAMBDA_STEP_TO_NOTLEAN", "r2": "40h", "addr": "16BAh", "axes": "37h, 49h", "purpose": "lambda correction step, changed to not-lean", "covered": "lambda"},
-  {"n": 65, "name": "MAP62_65_LAMBDA_STEP_UNCHANGED", "r2": "41h", "addr": "1659h", "axes": "37h, 49h", "purpose": "lambda correction step, condition unchanged", "covered": "lambda"},
-  {"n": 66, "name": "MAP63_66_LAMBDA_STEP_TO_LEAN", "r2": "42h", "addr": "1694h", "axes": "37h, 49h", "purpose": "lambda correction step, changed to lean", "covered": "lambda"},
-  {"n": 67, "name": "MAP64_67_LAMBDA_STEP_TO_NOTLEAN", "r2": "43h", "addr": "18ECh", "axes": "37h, 49h", "purpose": "lambda correction step, changed to not-lean", "covered": "lambda"},
+  {"n": 62, "name": "MAP62_LAMBDA_STEP_UNCHANGED", "r2": "3Eh", "addr": "1659h", "axes": "37h, 49h", "purpose": "lambda correction step, condition unchanged; US and RoW (code plug open: T0 low)", "covered": "lambda"},
+  {"n": 63, "name": "MAP63_LAMBDA_STEP_TO_LEAN", "r2": "3Fh", "addr": "1694h", "axes": "37h, 49h", "purpose": "lambda correction step, changed to lean; US and RoW (code plug open: T0 low)", "covered": "lambda"},
+  {"n": 64, "name": "MAP64_LAMBDA_STEP_TO_NOTLEAN", "r2": "40h", "addr": "16BAh", "axes": "37h, 49h", "purpose": "lambda correction step, changed to not-lean; US and RoW (code plug open: T0 low)", "covered": "lambda"},
+  {"n": 65, "name": "MAP65_LAMBDA_STEP_UNCHANGED_CA", "r2": "41h", "addr": "1659h", "axes": "37h, 49h", "purpose": "lambda correction step, condition unchanged; CA/Japan (variant +3 of map 62: code plug closed, T0 high, REGION_CODE clear)", "covered": "lambda"},
+  {"n": 66, "name": "MAP66_LAMBDA_STEP_TO_LEAN_CA", "r2": "42h", "addr": "1694h", "axes": "37h, 49h", "purpose": "lambda correction step, changed to lean; CA/Japan (variant +3 of map 63: code plug closed, T0 high, REGION_CODE clear)", "covered": "lambda"},
+  {"n": 67, "name": "MAP67_LAMBDA_STEP_TO_NOTLEAN_CA", "r2": "43h", "addr": "18ECh", "axes": "37h, 49h", "purpose": "lambda correction step, changed to not-lean; CA/Japan (variant +3 of map 64: code plug closed, T0 high, REGION_CODE clear)", "covered": "lambda"},
   {"n": 68, "name": "MAP68_OVERLOAD_LOAD_THRESH", "r2": "44h", "addr": "16E0h", "axes": "37h", "purpose": "overload load threshold by rpm", "covered": "fuel cut"},
   {"n": 72, "name": "MAP72_IGN_KLR_SKEW", "r2": "48h", "addr": "12C0h", "axes": "37h", "purpose": "timing skew by rpm: cancels the KLR latency (idle_pw_calc, 1C8Fh); timing term: (value - 20) quarter-teeth added to the timing sum R5 in rpmidletemp, then clamped (73 / -6 quarter-teeth) and halved to half-teeth", "covered": "ignition timing"},
   {"n": 73, "name": "MAP73_IGN_CRANK_RPM", "r2": "49h", "addr": "13CCh", "axes": "37h", "purpose": "cranking timing by rpm (1C24h); timing term: (value - 20) quarter-teeth added to the timing sum R5 in rpmidletemp", "covered": "ignition timing"},
@@ -72,10 +71,10 @@ export const NUMBERED_MAPS = [
   {"n": 84, "name": "MAP84_CRANK_PHASEOUT_RPM", "r2": "54h", "addr": "1584h", "axes": "13h", "purpose": "rpm threshold starting the cranking phase-out (600rpm)", "covered": "fuel enrichments"},
   {"n": 85, "name": "MAP85_CRANK_PHASEOUT_SCALE1", "r2": "55h", "addr": "158Ah", "axes": "4Dh", "purpose": "cranking enrichment phase-out scaling, first term", "covered": "fuel enrichments"},
   {"n": 86, "name": "MAP86_CRANK_PHASEOUT_SCALE2", "r2": "56h", "addr": "1590h", "axes": "37h", "purpose": "cranking enrichment phase-out scaling, second term", "covered": "fuel enrichments"},
-  {"n": 87, "name": "MAP87_90_ISV_TARGET_LOAD", "r2": "57h", "addr": "164Fh", "axes": "13h", "purpose": "ISV target load by temperature, selected by code plug", "covered": "ISV routine"},
-  {"n": 88, "name": "MAP87_90_ISV_TARGET_LOAD", "r2": "58h", "addr": "18E2h", "axes": "13h", "purpose": "ISV target load by temperature, selected by code plug", "covered": "ISV routine"},
-  {"n": 89, "name": "MAP87_90_ISV_TARGET_LOAD", "r2": "59h", "addr": "164Fh", "axes": "13h", "purpose": "ISV target load by temperature, selected by code plug", "covered": "ISV routine"},
-  {"n": 90, "name": "MAP87_90_ISV_TARGET_LOAD", "r2": "5Ah", "addr": "1AFAh", "axes": "13h", "purpose": "ISV target load by temperature, selected by code plug", "covered": "ISV routine"},
+  {"n": 87, "name": "MAP87_ISV_TARGET_LOAD", "r2": "57h", "addr": "164Fh", "axes": "13h", "purpose": "ISV target load by temperature; US and CA/Japan (variant_map_select adds nothing when REGION_CODE is clear)", "covered": "ISV routine"},
+  {"n": 88, "name": "MAP88_ISV_TARGET_LOAD_ROW", "r2": "58h", "addr": "18E2h", "axes": "13h", "purpose": "ISV target load by temperature, RoW (variant +1 of map 87: REGION_CODE set, T0 low)", "covered": "ISV routine"},
+  {"n": 89, "name": "MAP89_ISV_TARGET_LOAD_UNUSED", "r2": "59h", "addr": "164Fh", "axes": "13h", "purpose": "ISV target load by temperature; variant +2 of map 87, never selected (variant_map_select adds 0, 1 or 3); same table as map 87", "covered": "ISV routine"},
+  {"n": 90, "name": "MAP90_ISV_TARGET_LOAD_CH", "r2": "5Ah", "addr": "1AFAh", "axes": "13h", "purpose": "ISV target load by temperature, CH/Sweden (variant +3 of map 87: REGION_CODE set, T0 high)", "covered": "ISV routine"},
   {"n": 91, "name": "MAP91_IGN_PART_THROTTLE", "r2": "5Bh", "addr": "12CAh", "axes": "37h, 49h", "purpose": "part-throttle timing, US and CA/Japan (1C88h); timing term: (value - 20) quarter-teeth added to the timing sum R5 in rpmidletemp", "covered": "ignition timing"},
   {"n": 92, "name": "MAP92_IGN_PART_THROTTLE_ROW", "r2": "5Ch", "addr": "16FAh", "axes": "37h, 49h", "purpose": "part-throttle timing, RoW (variant_map_select, R2+1); timing term: (value - 20) quarter-teeth added to the timing sum R5 in rpmidletemp", "covered": "ignition timing"},
   {"n": 93, "name": "MAP93_IGN_PART_THROTTLE_COLD", "r2": "5Dh", "addr": "12CAh", "axes": "37h, 49h", "purpose": "variant +2 of map 91 (r2_plus2 adds 2 when COLD_CRANK_LAMBDA_SEL is set); same table as map 91; timing term: (value - 20) quarter-teeth added to the timing sum R5 in rpmidletemp", "covered": "ignition timing"},
