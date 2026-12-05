@@ -769,7 +769,7 @@ function RegionRow({ inputs, send, scripted }) {
       </div>}
       {r && <div style={{color:'#779977',fontSize:'8px'}}>
         ch4 0x{alt.toString(16).toUpperCase().padStart(2,'0')} · T0 (code plug) {t0 ? 'closed' : 'open'} → 25h.7:6 = {r.high}{r.row} ·
-        {r.lambda ? ' closed-loop lambda' : ' No Cat, O2 ignored'} · {r.maps}
+        {r.lambda ? ' Cat installed, O2 drives closed-loop lambda' : ' No Cat, O2 ignored'} · {r.maps}
         {r.row && r.high ? <span style={{color:C.red}}> · not a real car (ch4 in 2E..7F)</span> : null}</div>}
     </div>
   );
