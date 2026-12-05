@@ -33,7 +33,8 @@ import { useRegressHosts, usableThreads, romFolder } from "./runAll.js";
 //                             altitude tests against their
 //                             baselines, per ROM pair (RegionCat.jsx)
 //  Each ROM pair's runs write in its own folder, $DMEKLR_TMP/dme_klr/<rom>
-//  (89, 86, carpokes or the DME image's name: romFolder in runAll.js).
+//  (1989_stock, 1986_stock, CarPokes_performance, a setup's name or <dme>+<klr>:
+//  the preset's folder, else romFolder in runAll.js).
 //  Developer install: the named pairs can be ticked together (89 alone by
 //  default), {pairs: ['89', '86', 'carpokes']}: each test then runs once per
 //  pair and simulator (run_all.sh --roms), each pair in its own folder, and
@@ -219,7 +220,7 @@ export default function RunAllPanel({ url, state, onClose }) {
   const romSel = (active && !runPairs && run?.opts?.roms) || rom || onePair || romInfo?.default || { dme:'', klr:'' };
   const romPreset = romInfo?.presets?.find(p => p.dme === romSel.dme && p.klr === romSel.klr);
   // the picked pair's log folder, and the ones there are, for FQS ANALYSIS
-  const pickFolder = multi ? pairList[0] : romFolder(romSel.dme, romSel.klr);
+  const pickFolder = multi ? pairList[0] : (romPreset?.folder ?? romFolder(romSel.dme, romSel.klr));
   const fqsFolder = fqsRom ?? pickFolder;
   const folders = [...new Set([pickFolder, ...(info?.romFolders ?? [])])];
   const noPair = !lite && !!romInfo && !rom && !pairList.length;
