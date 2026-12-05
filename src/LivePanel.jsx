@@ -47,7 +47,7 @@ const INPUTS = [
   // and T0 (the code plug), set together by RegionRow below
   { k:'region', region:true },
   { k:'o2',        label:'O2 SENSOR',    positions:['auto',0,1,3], names:['auto','lean','cross','rich'],
-    hint:'auto follows the model\'s mixture; lean / cross / rich pin the comparator outputs (P1.6/P1.7). The firmware ignores them for RoW and CH/Sweden (25h.6 = 1: lambda off)' },
+    hint:'auto follows the model\'s mixture; lean / cross / rich pin the comparator outputs (P1.6/P1.7). RoW and CH/Sweden: No Cat, O2 ignored (25h.6 = 1: lambda off)' },
 ];
 
 const btn = (on, col = C.textBright) => ({
@@ -769,7 +769,7 @@ function RegionRow({ inputs, send, scripted }) {
       </div>}
       {r && <div style={{color:'#779977',fontSize:'8px'}}>
         ch4 0x{alt.toString(16).toUpperCase().padStart(2,'0')} · T0 (code plug) {t0 ? 'closed' : 'open'} → 25h.7:6 = {r.high}{r.row} ·
-        {r.lambda ? ' closed-loop lambda' : ' lambda off (O2 ignored)'} · {r.maps}
+        {r.lambda ? ' closed-loop lambda' : ' No Cat, O2 ignored'} · {r.maps}
         {r.row && r.high ? <span style={{color:C.red}}> · not a real car (ch4 in 2E..7F)</span> : null}</div>}
     </div>
   );
