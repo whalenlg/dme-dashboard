@@ -483,7 +483,7 @@ export default function RunAllPanel({ url, state, onClose }) {
   return (
     <div style={{position:'fixed',inset:0,background:'#020502ee',zIndex:100,display:'flex',justifyContent:'center',overflow:'auto'}}>
       {/* the group reports, each in its window */}
-      {!lite && REPORT_CATS.map(r => <Popout key={r.cat} entry={winOf(r)} title={`${r.label} REPORT`} sub={r.title}>
+      {!lite && REPORT_CATS.map(r => <Popout key={r.cat} entry={winOf(r)} title={`${r.label} REPORT`} sub={r.title} fitWidth>
         {reportView(r.cat)}</Popout>)}
       <div style={{background:C.bg,border:`1px solid #0d4a0d`,borderRadius:'4px',padding:'16px',width:'1100px',maxWidth:'96vw',
                    margin:'2vh 0',height:'fit-content',textAlign:'left',color:C.text}}>
