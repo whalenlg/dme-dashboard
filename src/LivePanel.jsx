@@ -41,19 +41,13 @@ const INPUTS = [
   { k:'coolant',   label:'COOLANT (ch3)', ntc:true, hint:'31 ≈85°C/184°F default · 68 ≈48°C · C0 ≈−2°C · 00 shorted' },
   { k:'airtemp',   label:'AIR TEMP (ch2)', ntc:true, hint:'9E ≈20°C default · 50 ≈62°C · 00 shorted' },
   { k:'battery',   label:'BATTERY (ch1)', hint:'V ≈ raw×0.0526+2.13', volts:true },
-  // ch4 is the altitude switch plus the region coding plug. The ROM looks
-  // 14h up in the 4-band table at 1296h (edges 2E / 80 / C8) and writes
-  // 25h.7 (high altitude) and 25h.6 (REGION_CODE, 0 = US, 1 = RoW). The
-  // RoW plug adds a 1.8k resistor, which puts ch4 at ~3V (99) at sea level.
-  { k:'altitude',  label:'ALTITUDE (ch4)', positions:[0xF8,0x00,0x99,0x56],
-    names:['US under 1000 m','US over 1000 m','RoW under 1000 m','RoW over 1000 m'],
-    hint:'ch4 raw F8 ≈4.9V / 00 0V (US, as TEST_IDLE_HIGH_ALT) · 99 ≈3.0V / 56 ≈1.7V (RoW plug, 1.8k) → 25h.7:6 = 00 / 10 / 01 / 11 · RoW (25h.6 = 1) runs open loop: LAMBDA_ENABLE 20h.7 off' },
   { k:'ac',        label:'AC (T1)',      positions:[0,1], names:['off','on'],
     hint:'DME T1 (P3.5): AC compressor; the closed-loop model adds its load and the ISV should catch it' },
-  { k:'cat',       label:'CAT (T0)',     positions:[0,1], names:['fitted','not fitted'],
-    hint:'DME T0 (P3.4): the firmware\'s has-cat flag (0 = fitted). Not fitted: no O2 sensor, both O2 pins held at 0' },
+  // The region: ch4 (the altitude switch, or the 1.8k RoW plug in its place)
+  // and T0 (the code plug), set together by RegionRow below
+  { k:'region', region:true },
   { k:'o2',        label:'O2 SENSOR',    positions:['auto',0,1,3], names:['auto','lean','cross','rich'],
-    hint:'auto follows the model\'s mixture; lean / cross / rich pin the comparator outputs (P1.6/P1.7). CAT not fitted overrides: both pins 0' },
+    hint:'auto follows the model\'s mixture; lean / cross / rich pin the comparator outputs (P1.6/P1.7). RoW and CH/Sweden: No Cat, O2 ignored (25h.6 = 1: lambda off)' },
 ];
 
 const btn = (on, col = C.textBright) => ({
@@ -652,6 +646,7 @@ function InputsPanel({ inputs, send }) {
       {scripted && <div style={{color:'#cc88ff',fontSize:'9px',marginBottom:'6px'}}>
         regression test: its script drives these, so they show what the engine reads now and can't be changed</div>}
       {INPUTS.map(d => {
+        if (d.region) return <RegionRow key="region" inputs={inputs} send={send} scripted={scripted} />;
         const cur = inputs[d.k];
         const isAuto = cur === 'auto';
         const isScript = cur === 'script';
@@ -705,13 +700,77 @@ function InputsPanel({ inputs, send }) {
                    style={{width:'100%',accentColor: isAuto ? C.blue : '#00cc66',opacity: isAuto || scripted ? 0.5 : 1}} />
             )}
             {d.hint && !scripted && <div style={{color:'#779977',fontSize:'8px'}}>{d.hint}</div>}
-            {(d.k === 'cat' || d.k === 'o2') && inputs.cat === 1 &&
-              <div style={{color:C.red,fontSize:'9px'}}>
-                NO CAT: O2 disconnected (both O2 pins held at 0, as in o2_disconnected)</div>}
           </div>
         );
       })}
       <KnockRow inputs={inputs} send={send} scripted={scripted} />
+    </div>
+  );
+}
+
+// The region the ROM runs as, from ch4 (via the 1296h table: 25h.7:6) and
+// T0, the code plug: 25h.6 = 0 is US / CA-Japan (closed-loop lambda),
+// 25h.6 = 1 is RoW / CH-Sweden (open loop)
+function regionOf(altitude, t0) {
+  if (altitude == null || t0 == null) return null;
+  const code = altitude < 0x2E ? 1 : altitude < 0x80 ? 3 : altitude < 0xC8 ? 2 : 0;
+  const row = (code >> 1) & 1, high = code & 1;
+  const name = row ? (t0 ? 'CH/Sweden' : 'RoW') : (t0 ? 'CA/Japan' : 'US');
+  return { name, row, high, lambda: !row,
+           maps: row ? (t0 ? '+3 maps' : '+1 maps') : (t0 ? 'base maps, lambda maps 65-67' : 'base maps, lambda maps 62-64') };
+}
+
+// REGION: US / Japan or RoW, each with its checkbox, set ch4 and T0
+// together. ch4 is the altitude switch (US: open 0xF8, closed 0x00 above
+// ~1000 m) or, in its place, the 1.8k RoW plug (0x99, ~3.0V: 25h.6 = 1,
+// lambda off). T0 is the code plug: closed makes a US car California/
+// Japan (lambda maps 65-67 for 62-64, 1D15h) and a RoW car Switzerland/
+// Sweden (the +3 maps for +1, 1FF2h). A RoW car has no altitude switch.
+// (The sim calls T0 "cat", its old name.)
+function RegionRow({ inputs, send, scripted }) {
+  const alt = inputs.altitude, t0 = inputs.cat;
+  if (alt == null && t0 == null) return null;
+  const known = typeof alt === 'number' && typeof t0 === 'number';
+  const r = known ? regionOf(alt, t0) : null;
+  const row = r?.row ?? 0;
+  const off = scripted || !known;
+  const set = (a, t) => {
+    if (a !== alt) send(`set altitude ${a}`);
+    if (t !== t0) send(`set cat ${t}`);
+  };
+  const pick = isRow => set(isRow ? 0x99 : 0xF8, 0);
+  const box = (label, checked, onChange, tip) => (
+    <label title={tip} style={{display:'flex',alignItems:'center',gap:'5px',fontSize:'10px',cursor: off ? 'default' : 'pointer',
+                               color: checked ? C.textBright : C.textDim}}>
+      <input type="checkbox" checked={checked} disabled={off} onChange={e => onChange(e.target.checked)} />{label}
+    </label>);
+  const btnStyle = on => ({flex:1,textAlign:'center',fontSize:'10px',padding:'2px 0',cursor: off ? 'default' : 'pointer',
+    border:`1px solid ${on ? C.textBright : C.border}`, background: on ? '#0d4a0d' : C.panelBg2,
+    color: on ? C.textBright : C.textDim, fontFamily:'inherit'});
+  return (
+    <div style={{marginBottom:'6px'}}>
+      <div style={{display:'flex',justifyContent:'space-between',fontSize:'10px'}}>
+        <span style={{color:C.textDim}}>REGION (ch4 + T0)</span>
+        <span style={{color:C.textBright}}>{r ? r.name : String(alt ?? '?')}</span>
+      </div>
+      <div style={{display:'flex',gap:'2px',margin:'2px 0'}}>
+        <button style={btnStyle(known && !row)} disabled={off} onClick={() => pick(false)}
+                title="US altitude switch on ch4 (0xF8 open, 0x00 closed above ~1000 m): REGION_CODE 25h.6 = 0, closed-loop lambda">US / Japan</button>
+        <button style={btnStyle(known && !!row)} disabled={off} onClick={() => pick(true)}
+                title="The 1.8k RoW plug on ch4 in place of the altitude switch (0x99, ~3.0V): REGION_CODE 25h.6 = 1, lambda off">RoW</button>
+      </div>
+      {known && <div style={{display:'flex',gap:'12px',flexWrap:'wrap',margin:'3px 0'}}>
+        {!row && box('CA/Japan', t0 === 1, c => set(alt, c ? 1 : 0),
+                     'Code plug closed (T0 = 1): California/Japan. Closed-loop lambda as US, lambda maps 65-67 for 62-64 (1D15h)')}
+        {!row && box('above 1000 m', r.high === 1, c => set(c ? 0x00 : 0xF8, t0),
+                     'The US altitude switch closed (ch4 0x00): ALTITUDE_HIGH_FLAG 25h.7 = 1, high-altitude fuel scaling')}
+        {!!row && box('Switzerland/Sweden', t0 === 1, c => set(alt, c ? 1 : 0),
+                      'Code plug closed (T0 = 1): Switzerland/Sweden. Lambda off as RoW, the +3 maps for +1 (1FF2h)')}
+      </div>}
+      {r && <div style={{color:'#779977',fontSize:'8px'}}>
+        ch4 0x{alt.toString(16).toUpperCase().padStart(2,'0')} · T0 (code plug) {t0 ? 'closed' : 'open'} → 25h.7:6 = {r.high}{r.row} ·
+        {r.lambda ? ' Cat installed, O2 drives closed-loop lambda' : ' No Cat, O2 ignored'} · {r.maps}
+        {r.row && r.high ? <span style={{color:C.red}}> · not a real car (ch4 in 2E..7F)</span> : null}</div>}
     </div>
   );
 }

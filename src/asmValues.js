@@ -227,7 +227,7 @@ export function cameFrom(cpu, trace, listing) {
 //        ctx1 = R0..R7 (active bank), ctx2 = @R0 @R1 code[A+DPTR] code[A+PC+1]
 //               [byte holding the bit at operand byte 1] [SFR bit byte] [01: SFR bit byte there] 0
 //        (SFR bit byte: for a bit address 80-FF, that SFR as the CPU reads it,
-//         e.g. P3 with its pins: P3.4 = T0, the CAT input; older sims send 0 0)
+//         e.g. P3 with its pins: P3.4 = T0, the region code plug; older sims send 0 0)
 //    KLR ctx0 = A PSW T P1 P2 {F0,F1} @R0 @R1, ctx1 = R0..R7 (active bank)
 //  traceState turns one into the { ram, regs } the operand decoders take;
 //  ram holds only what was captured, so anything else reads as '--'.

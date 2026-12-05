@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
 // ─────────────────────────────────────────────────────────────────
-//  REGION/ALT/CAT (in RUN REGRESSIONS): the "Region, altitude and cat"
-//  tests against their baselines, one table per ROM folder.
+//  REGION/ALT (in RUN REGRESSIONS): the "Region and altitude" tests
+//  against their baselines, one table per ROM folder.
 //    GET <url>/runall/regioncat?roms=a,b[,..]&sim=verilator|iverilog|both
 //  (dme_klr/live/runall.mjs → dme_klr/region_alt_cat_report.py,
-//  developer install). The ramps (cl_ramp_to_3000/6000_NO_CAT, _ROW,
-//  _ROW_HIGH_ALT, _PIN28_OPEN) against cl_ramp_to_3000 / cl_ramp_to_6000
-//  (cat, US, below 1000 m): the settled change in fuel %, timing °, rpm
+//  developer install). The ramps (cl_ramp_to_3000/6000_CA, _ROW, _CH,
+//  _PIN28_OPEN: California/Japan, RoW, Switzerland/Sweden, pin 28 open)
+//  against cl_ramp_to_3000 / cl_ramp_to_6000 (US, below 1000 m): the settled change in fuel %, timing °, rpm
 //  and load, with the fuel and timing ranges the validator checks for
 //  that DME image. The idle tests against warm_idle_5s, reported only.
 //  Under the tables, a chart of each test's fuel and timing change per
@@ -106,7 +106,7 @@ async function fetchReport(url, sim, roms) {
     if (!r.ok) {
       const msg = await r.text();
       return { error: r.status === 404 && !msg.includes('developer')
-        ? 'this bridge has no REGION/ALT/CAT report (update 944turbo_dme_klr and restart the bridge)' : `${r.status} ${msg}` };
+        ? 'this bridge has no REGION/ALT report (update 944turbo_dme_klr and restart the bridge)' : `${r.status} ${msg}` };
     }
     const j = await r.json();
     return j.error ? { error: j.error } : j;
@@ -161,7 +161,7 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
   return (
     <div style={{marginTop:'10px',borderTop:`1px solid ${C.border}`,paddingTop:'8px'}}>
       <div style={{display:'flex',alignItems:'center',gap:'10px',flexWrap:'wrap',fontSize:'10px',color:C.textDim}}>
-        <span style={{color:C.textBright,letterSpacing:'.15em',fontSize:'9px'}}>REGION / ALTITUDE / CAT VS BASELINE</span>
+        <span style={{color:C.textBright,letterSpacing:'.15em',fontSize:'9px'}}>REGION / ALTITUDE VS BASELINE</span>
         <span title="Each ROM pair's runs are in its own folder, tmp/dme_klr/<folder>. None ticked: every folder with these tests' logs">
           ROM folders:</span>
         {folders.map(f => <label key={f} style={{display:'flex',alignItems:'center',gap:'4px',cursor:'pointer'}}>
@@ -181,7 +181,7 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
       {res?.loading && <div style={{color:C.textDim,fontSize:'10px',marginTop:'6px'}}>running region_alt_cat_report.py…</div>}
       {res?.error && <div style={{color:C.red,fontSize:'10px',marginTop:'6px'}}>{res.error}</div>}
       {res?.at && !res.loading && <div style={{color:C.textDim,fontSize:'10px',marginTop:'4px'}}>
-        {roms.length === 0 ? 'no ROM folder has region/altitude/cat logs yet: run the "Region, altitude and cat" group (with its baselines) first'
+        {roms.length === 0 ? 'no ROM folder has region/altitude logs yet: run the "Region and altitude" group (with its baselines) first'
           : <>{nFail ? <span style={{color:C.red}}>{nFail} test(s) with a change outside its range</span>
                      : <span style={{color:C.textBright}}>every checked change is in its range</span>}
               {` · as of ${new Date(res.at).toLocaleTimeString()}`}</>}
@@ -269,7 +269,7 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
 
       {res?.roms && !res.loading && <div style={{color:C.grey,fontSize:'10px',marginTop:'6px'}}>
         Each value is the settled steady state (last 30 % of the run, within 15 rpm of its final rpm) of the test against
-        its baseline: {FAMILY[3000]} / {FAMILY[6000]} (cat fitted, US below 1000 m) for the ramps, warm_idle_5s for the idle
+        its baseline: {FAMILY[3000]} / {FAMILY[6000]} (US, below 1000 m) for the ramps, warm_idle_5s for the idle
         tests. The expected ranges are the validator's for that DME image (REGION_ALT_CAT_RANGES in validate_dash_log.py);
         the idle tests have none. A baseline that ran on another ROM image is not compared. Hover a row for the validator's
         detail line; click a setting to open its log. The same from the command line: dme_klr/region_alt_cat_report.py.</div>}
