@@ -4,6 +4,8 @@ import HostTest from "./HostTest.jsx";
 import InstallTestsPanel from "./InstallTestsPanel.jsx";
 import RomVariants from "./RomVariants.jsx";
 import RegionCat from "./RegionCat.jsx";
+import CategoryReport from "./CategoryReport.jsx";
+import { REPORT_CATS } from "./reports.js";
 import { SetupPicker } from "./newSetup.jsx";
 import { useRegressHosts, usableThreads, romFolder } from "./runAll.js";
 
@@ -32,6 +34,10 @@ import { useRegressHosts, usableThreads, romFolder } from "./runAll.js";
 //    GET  <url>/runall/regioncat?roms=a,b  REGION/ALT: the region and
 //                             altitude tests against their
 //                             baselines, per ROM pair (RegionCat.jsx)
+//    GET  <url>/runall/report?cat=<group>&roms=a,b  REPORTS: one button per
+//                             test group (idle, closed_loop, open_loop, knock,
+//                             dme_faults, klr_faults, boost), a table per ROM
+//                             pair (CategoryReport.jsx)
 //  Each ROM pair's runs write in its own folder, $DMEKLR_TMP/dme_klr/<rom>
 //  (1989_stock, 1986_stock, CarPokes_performance, a setup's name or <dme>+<klr>:
 //  the preset's folder, else romFolder in runAll.js).
@@ -148,6 +154,7 @@ export default function RunAllPanel({ url, state, onClose }) {
   const [fqsRom, setFqsRom] = useState(null);        // the FQS analysis' ROM folder; null = the picked pair's
   const [variants, setVariants] = useState(false);    // the ROM VARIANTS view is open
   const [regionCat, setRegionCat] = useState(false);  // the REGION/ALT view is open
+  const [report, setReport] = useState(null);         // the open group report's cat (REPORT_CATS), or null
   const [busy, setBusy] = useState(null);
   const hostState = useRegressHosts(url, true);
   const [useHosts, setUseHosts] = useState(true);
@@ -626,6 +633,16 @@ export default function RunAllPanel({ url, state, onClose }) {
               title="The region and altitude tests (US, California/Japan, RoW, Switzerland/Sweden) against their baselines (cl_ramp_to_3000 / 6000, warm_idle_5s), one table per ROM pair: fuel %, timing °, rpm and load changes and their expected ranges"
               onClick={() => setRegionCat(v => !v)}>{regionCat ? 'HIDE REGION/ALT' : 'REGION/ALT'}</button>}
           </div>
+          {!lite && <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap',marginTop:'6px'}}>
+            <span style={{color:C.grey,fontSize:'9px',letterSpacing:'.15em'}}
+              title="A report per test group from the logs as they are now: each test's values, its log's age, whether it is from this run, and the validator's verdict on it">REPORTS</span>
+            {REPORT_CATS.map(r => <button key={r.cat} title={r.title}
+              style={{...btn('s'),padding:'2px 8px',fontSize:'9px',
+                      ...(report === r.cat ? { borderColor:C.textBright, color:C.textBright } : {})}}
+              onClick={() => setReport(v => (v === r.cat ? null : r.cat))}>{r.label}</button>)}
+            <span style={{color:C.grey,fontSize:'9px'}}>· region/altitude: REGION/ALT · fuel quality: FQS ANALYSIS</span>
+          </div>}
+          {report && <CategoryReport key={report} url={url} cat={report} folders={folders} active={active} btn={btn} inp={inp} />}
           {regionCat && <RegionCat url={url} folders={folders} active={active} btn={btn} inp={inp} />}
           {variants && <RomVariants url={url} folders={folders} pickFolder={pickFolder} active={active} btn={btn} inp={inp} />}
           {fqs && <div style={{marginTop:'10px',borderTop:`1px solid ${C.border}`,paddingTop:'8px'}}>

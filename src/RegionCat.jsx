@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { fmtAge, stateLabel } from "./reports.js";
 
 // ─────────────────────────────────────────────────────────────────
 //  REGION/ALT (in RUN REGRESSIONS): the "Region and altitude" tests
@@ -12,6 +13,11 @@ import { useEffect, useRef, useState } from "react";
 //  that DME image. The idle tests against warm_idle_5s, reported only.
 //  Under the tables, a chart of each test's fuel and timing change per
 //  ROM folder with the expected range as a band.
+//  Each row also says which log it is (report_common.py on the bridge):
+//  its age, whether the test is running, queued or never ran, and whether
+//  the log (and its baseline's) is from the current or last run or an
+//  older one (dimmed). The verdict is the validator's on that log now; *
+//  marks one the run logged differently in validation.log.
 // ─────────────────────────────────────────────────────────────────
 
 const C = {
@@ -174,7 +180,7 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
             <option value="iverilog">iverilog</option>
             <option value="both">Verilator + iverilog</option>
           </select></label>
-        {active && <span style={{color:C.amber}}>a run is going: tests not done yet show their older logs or none</span>}
+        {active && <span style={{color:C.amber}}>a run is going: rows say which are running, queued or from an older run</span>}
         <button style={{...btn('s', res?.loading),marginLeft:'auto',padding:'2px 8px',fontSize:'9px'}}
           disabled={!!res?.loading} onClick={() => load()}>REFRESH</button>
       </div>
@@ -184,6 +190,17 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
         {roms.length === 0 ? 'no ROM folder has region/altitude logs yet: run the "Region and altitude" group (with its baselines) first'
           : <>{nFail ? <span style={{color:C.red}}>{nFail} test(s) with a change outside its range</span>
                      : <span style={{color:C.textBright}}>every checked change is in its range</span>}
+              {(() => {
+                const all = roms.flatMap(r => r.sides.flatMap(sd => sd.rows));
+                const nOld = all.filter(x => x.run === 'older').length, nRun = all.filter(x => x.state === 'running' || x.state === 'queued').length;
+                const nNever = all.filter(x => x.state === 'not run').length, nDiff = all.filter(x => x.verdict_note).length;
+                return <>
+                  {nRun > 0 && <span style={{color:'#338ced'}}> · {nRun} running or queued</span>}
+                  {nOld > 0 && <span style={{color:C.amber}}> · {nOld} from an older run</span>}
+                  {nNever > 0 && <span style={{color:C.grey}}> · {nNever} never run</span>}
+                  {nDiff > 0 && <span style={{color:C.amber}}> · {nDiff} verdict(s) changed since the run (*)</span>}
+                </>;
+              })()}
               {` · as of ${new Date(res.at).toLocaleTimeString()}`}</>}
         {res.missing?.length > 0 && <span style={{color:C.amber}}> · no logs in {res.missing.join(', ')}</span>}
       </div>}
@@ -197,6 +214,8 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
             <table style={{borderCollapse:'collapse',fontSize:'10px',color:C.textDim,marginTop:'2px'}}>
               <thead><tr style={{borderBottom:`1px solid ${C.border}`}}>
                 <th style={{...th,textAlign:'left'}}>setting</th>
+                <th style={{...th,textAlign:'left'}} title="done in this (or the last) run, from an older run, running, queued, never run">state</th>
+                <th style={th} title="How long ago its log was written">age</th>
                 <th style={{...th,textAlign:'left'}}>vs</th>
                 <th style={th} title="Settled injector pulse width change against the baseline">fuel Δ</th>
                 <th style={th}>expected</th>
@@ -205,21 +224,29 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
                 <th style={th} title="Settled rpm of the test / of the baseline">rpm</th>
                 <th style={th}>Δrpm</th>
                 <th style={th} title="Settled load index (49h) change">Δload</th>
-                <th style={{...th,textAlign:'left'}}>verdict</th>
+                <th style={{...th,textAlign:'left'}} title="validate_dash_log.py on this log now; * where the run logged another">verdict</th>
               </tr></thead>
               <tbody>
                 {sd.rows.map((x, i) => {
                   const d = x.delta, e = x.expect ?? {};
                   const sep = i > 0 && sd.rows[i - 1].family !== x.family;
                   const ck = k => CHECK[x.checks?.[k]];
+                  const [sl, sc] = x.state ? stateLabel(x) : ['', C.grey];
+                  const old = x.run === 'older' || (x.mtime && x.state && x.state !== 'done' && x.state !== 'running');
+                  const now = res.now ?? res.at / 1000;
                   return (
-                    <tr key={x.test} style={{borderTop: sep ? `1px solid ${C.border2}` : undefined}} title={x.detail || undefined}>
+                    <tr key={x.test} style={{borderTop: sep ? `1px solid ${C.border2}` : undefined, opacity: old ? 0.62 : 1}}
+                        title={[x.detail, x.base_note].filter(Boolean).join('\n') || undefined}>
                       <td style={{...td,textAlign:'left',color:C.text}}>
                         {x.mtime ? <a href={logHref(r.rom, sd.sim, x.test)} target="_blank" rel="noreferrer"
                                        style={{color:C.text,textDecoration:'none'}} title={`${x.test}: open its .dash.log in a new tab`}>
                           {x.family === 'idle' ? 'idle' : x.family} · {x.setting}</a>
                           : <>{x.family === 'idle' ? 'idle' : x.family} · {x.setting}</>}</td>
-                      <td style={{...td,textAlign:'left',color:C.grey}}>{x.baseline}</td>
+                      <td style={{...td,textAlign:'left',color:sc}}>{sl}</td>
+                      <td style={{...td,color: x.run === 'older' ? C.amber : C.textDim}}
+                          title={x.mtime ? new Date(x.mtime * 1000).toLocaleString() : undefined}>{fmtAge(x.mtime ? now - x.mtime : null)}</td>
+                      <td style={{...td,textAlign:'left',color: x.base_note ? C.amber : C.grey}}
+                          title={x.base_note ?? undefined}>{x.baseline}{x.base_note ? ' ⚠' : ''}</td>
                       {d ? <>
                         <td style={td}>{f1(d.fuel_pct)} %</td>
                         <td style={td}>{e.fuel_pct ? <>{rng(e.fuel_pct)} <span style={{color:ck('fuel')?.c}}>{ck('fuel')?.s}</span></>
@@ -231,7 +258,8 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
                         <td style={td}>{f1(d.rpm, 0)}</td>
                         <td style={td}>{f1(d.load, 0)}</td>
                       </> : <td colSpan={7} style={{...td,textAlign:'left',color:C.amber}}>{x.note}</td>}
-                      <td style={{...td,textAlign:'left',color:VERDICT_COL[x.verdict] ?? C.grey}}>{x.verdict ?? '—'}</td>
+                      <td style={{...td,textAlign:'left',color:VERDICT_COL[x.verdict] ?? C.grey}}
+                          title={x.verdict_note ?? undefined}>{x.verdict ?? '—'}{x.verdict_note ? '*' : ''}</td>
                     </tr>
                   );
                 })}
@@ -271,7 +299,9 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
         Each value is the settled steady state (last 30 % of the run, within 15 rpm of its final rpm) of the test against
         its baseline: {FAMILY[3000]} / {FAMILY[6000]} (US, below 1000 m) for the ramps, warm_idle_5s for the idle
         tests. The expected ranges are the validator's for that DME image (REGION_ALT_CAT_RANGES in validate_dash_log.py);
-        the idle tests have none. A baseline that ran on another ROM image is not compared. Hover a row for the validator's
+        the idle tests have none. A baseline that ran on another ROM image is not compared; one from another run than its test
+        is marked ⚠ beside its name. Rows from an older run are dimmed, with their age in amber, and the verdict is the validator's
+        on the log now (* where the run logged another). Hover a row for the validator's
         detail line; click a setting to open its log. The same from the command line: dme_klr/region_alt_cat_report.py.</div>}
     </div>
   );
