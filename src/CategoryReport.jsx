@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { REPORT_CATS, fmtAge, stateLabel } from "./reports.js";
+import { REPORT_CATS, fmtAge, stateLabel, compareTables } from "./reports.js";
 
 // ─────────────────────────────────────────────────────────────────
 //  The test-group reports (in RUN REGRESSIONS): one button per group,
@@ -87,12 +87,89 @@ function CurveChart({ title, unit, idx, rows, hot, setHot }) {
   );
 }
 
+// COMPARE ROMS: every table of the report (a ROM folder, and a simulator
+// with "Verilator + iverilog") side by side in one: a row per test, and
+// under each column a cell per table. Where the tables disagree the cells
+// are marked; numbers within 1 % of each other, and a missing value (no
+// log there), don't count as a difference.
+export function CompareTable({ tables, cols, now, onlyDiff, hot, setHot }) {
+  const th = { padding:'2px 8px 2px 0', color:C.grey, fontWeight:'normal', textAlign:'right', whiteSpace:'nowrap' };
+  const td = { padding:'2px 8px 2px 0', textAlign:'right', whiteSpace:'nowrap' };
+  const tests = [...new Set(tables.flatMap(t => t.rows.map(x => x.test)))];
+  const rowOf = Object.fromEntries(tables.map(t => [t.key, Object.fromEntries(t.rows.map(x => [x.test, x]))]));
+  // each compared column: how a table's row shows it (text compared, cell drawn)
+  const ccols = [
+    { key: 'verdict', label: 'verdict', title: 'validate_dash_log.py on the log now',
+      text: x => x?.verdict ?? null,
+      cell: x => <span style={{color:VERDICT_COL[x?.verdict] ?? C.grey}}>{x?.verdict ?? '—'}{x?.verdict_note ? '*' : ''}</span> },
+    { key: 'age', label: 'age', title: 'How long ago the log was written; amber: from an older run', noDiff: true,
+      text: x => x?.mtime ?? null,
+      cell: x => <span style={{color: x?.run === 'older' ? C.amber : C.textDim}}>{x?.mtime ? fmtAge(now - x.mtime) : stateLabel(x ?? {})[0]}</span> },
+    ...cols.map(c => ({ key: c.key, dec: c.dec, label: `${c.label}${c.unit ? ` ${c.unit}` : ''}`, title: c.title,
+      text: x => (x?.values?.[c.key] ?? null),
+      cell: x => { const ck = CHECK[x?.checks?.[c.key]];
+                   return <>{fmtVal(x?.values?.[c.key], c)}{ck && <span style={{color:ck.c}}> {ck.s}</span>}</>; } })),
+  ];
+  const differs = (cc, test) => {
+    if (cc.noDiff) return false;
+    const v = tables.map(t => cc.text(rowOf[t.key][test])).filter(x => x != null);
+    if (v.length < 2) return false;
+    // numbers: within 1 % of each other is the same; the
+    // steady state wanders that much from run to run
+    if (v.every(x => typeof x === 'number')) {
+      const lo = Math.min(...v), hi = Math.max(...v);
+      return hi - lo > Math.max(Math.abs(hi), Math.abs(lo)) * 0.01 && hi - lo >= 0.5 * 10 ** -(cc.dec ?? 0);
+    }
+    return new Set(v.map(String)).size > 1;
+  };
+  const shown = tests.filter(t => !onlyDiff || ccols.some(cc => differs(cc, t)));
+  const sep = { borderLeft:`1px solid ${C.border}`, paddingLeft:'8px' };
+  return (
+    <div style={{overflowX:'auto',marginTop:'10px'}}>
+      <table style={{borderCollapse:'collapse',fontSize:'10px',color:C.textDim}}>
+        <thead>
+          <tr>
+            <th style={{...th,textAlign:'left'}} rowSpan={2}>test</th>
+            {ccols.map(cc => <th key={cc.key} colSpan={tables.length} title={cc.title}
+                                 style={{...th,...sep,textAlign:'center',color:C.text}}>{cc.label}</th>)}
+          </tr>
+          <tr style={{borderBottom:`1px solid ${C.border}`}}>
+            {ccols.map(cc => tables.map((t, i) => <th key={`${cc.key}-${t.key}`} title={t.title}
+                                                       style={{...th,...(i === 0 ? sep : {}),fontSize:'9px'}}>{t.short}</th>))}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map(test => (
+            <tr key={test} onMouseEnter={() => setHot(test)} onMouseLeave={() => setHot(null)}
+                style={{background: hot === test ? '#0a1a0a' : undefined}}>
+              <td style={{...td,textAlign:'left',color:C.text}}>{test}</td>
+              {ccols.map(cc => { const d = differs(cc, test);
+                return tables.map((t, i) => { const x = rowOf[t.key][test];
+                  return <td key={`${cc.key}-${t.key}`} title={x?.detail ? `${t.title}: ${x.detail}` : t.title}
+                             style={{...td,...(i === 0 ? sep : {}),
+                                     ...(d ? { background:'#2a1f00', color:C.amber } : {}),
+                                     opacity: x?.run === 'older' ? 0.62 : 1}}>
+                    {x ? cc.cell(x) : '—'}</td>; }); })}
+            </tr>))}
+          {shown.length === 0 && <tr><td colSpan={1 + ccols.length * tables.length} style={{...td,textAlign:'left',color:C.grey}}>
+            no test differs between these {tables.length} tables</td></tr>}
+        </tbody>
+      </table>
+      <div style={{color:C.grey,fontSize:'10px',marginTop:'4px'}}>
+        Each column has a cell per {tables.map(t => t.short).join(' / ')}; amber cells: the tables disagree there (numbers
+        within 1 % of each other and a missing value don't count). Dimmed: a log from an older run. Hover a cell for its table and the validator's detail line.</div>
+    </div>
+  );
+}
+
 export default function CategoryReport({ url, cat, folders, active, btn, inp }) {
   const meta = REPORT_CATS.find(c => c.cat === cat);
   const [pick, setPick] = useState(null);      // null: every folder with these logs
   const [sim, setSim] = useState('verilator');
   const [res, setRes] = useState({ loading: true });
   const [hot, setHot] = useState(null);        // the test hovered in the table or chart
+  const [cmp, setCmp] = useState(false);       // COMPARE ROMS: the tables side by side in one
+  const [onlyDiff, setOnlyDiff] = useState(false);
   const order = pick ? folders.filter(f => pick.has(f)) : [];
 
   const load = async (o = {}) => {
@@ -119,6 +196,9 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
   const nOld = count(x => x.run === 'older'), nRun = count(x => x.state === 'running' || x.state === 'queued');
   const nNever = count(x => x.state === 'not run'), nDiff = count(x => x.verdict_note);
   const now = res?.now ?? (res?.at ?? 0) / 1000;
+  // the report's tables (a ROM folder, by simulator), for COMPARE ROMS
+  const tables = compareTables(roms);
+  const comparing = cmp && tables.length > 1;
 
   const th = { padding:'2px 10px 2px 0', color:C.grey, fontWeight:'normal', textAlign:'right', whiteSpace:'nowrap' };
   const td = { padding:'2px 10px 2px 0', textAlign:'right', whiteSpace:'nowrap' };
@@ -139,6 +219,14 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
             <option value="iverilog">iverilog</option>
             <option value="both">Verilator + iverilog</option>
           </select></label>
+        <button style={{...btn('s', tables.length < 2),padding:'2px 8px',fontSize:'9px',
+                        ...(comparing ? { borderColor:C.textBright, color:C.textBright } : {})}}
+          disabled={tables.length < 2}
+          title={tables.length < 2 ? 'Tick two or more ROM folders (or pick Verilator + iverilog) to compare them'
+            : 'One table: a row per test, each ROM\'s value side by side under every column, the ones that differ marked'}
+          onClick={() => setCmp(v => !v)}>{comparing ? 'SEPARATE TABLES' : 'COMPARE ROMS'}</button>
+        {comparing && <label style={{display:'flex',alignItems:'center',gap:'4px',cursor:'pointer'}}>
+          <input type="checkbox" checked={onlyDiff} onChange={e => setOnlyDiff(e.target.checked)} />only tests that differ</label>}
         <button style={{...btn('s', res?.loading),marginLeft:'auto',padding:'2px 8px',fontSize:'9px'}}
           disabled={!!res?.loading} onClick={() => load()}>REFRESH</button>
       </div>
@@ -157,7 +245,8 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
         {res.missing?.length > 0 && <span style={{color:C.amber}}> · no logs in {res.missing.join(', ')}</span>}
       </div>}
 
-      {!res?.loading && roms.map(r => r.sides.map(sd => (
+      {!res?.loading && comparing && <CompareTable tables={tables} cols={cols} now={now} onlyDiff={onlyDiff} hot={hot} setHot={setHot} />}
+      {!res?.loading && !comparing && roms.map(r => r.sides.map(sd => (
         <div key={`${r.rom}/${sd.sim}`} style={{marginTop:'10px'}}>
           <div style={{color:C.textBright,fontSize:'10px',letterSpacing:'.1em'}}>
             {r.rom} <span style={{color:C.textDim,letterSpacing:0}}>
