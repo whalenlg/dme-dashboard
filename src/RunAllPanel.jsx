@@ -624,14 +624,8 @@ export default function RunAllPanel({ url, state, onClose }) {
                 about {fmtSize(diskTotal)} on disk (+{fmtSize(diskPeak)} while running)</span>}</span>}
             {busy && busy !== 'starting' && busy !== 'stopping' && <span style={{color:C.red,fontSize:'10px'}}>{busy}</span>}
             {!lite && <button style={{...btn('s'),marginLeft:'auto',padding:'3px 10px',fontSize:'10px'}}
-              title="fqs_analysis.py (run_all.sh step 5) on the iverilog and Verilator dash logs as they are now: how each FQS position changes the injector pulse width and the ignition timing"
-              onClick={() => (fqs ? setFqs(null) : loadFqs())}>{fqs ? 'HIDE FQS ANALYSIS' : 'FQS ANALYSIS'}</button>}
-            {!lite && <button style={{...btn('s'),padding:'3px 10px',fontSize:'10px'}}
               title="Two or more ROM pairs' tests side by side, from the logs each pair's runs left in its folder: verdicts and the values that differ"
               onClick={() => setVariants(v => !v)}>{variants ? 'HIDE ROM VARIANTS' : 'ROM VARIANTS'}</button>}
-            {!lite && <button style={{...btn('s'),padding:'3px 10px',fontSize:'10px'}}
-              title="The region and altitude tests (US, California/Japan, RoW, Switzerland/Sweden) against their baselines (cl_ramp_to_3000 / 6000, warm_idle_5s), one table per ROM pair: fuel %, timing °, rpm and load changes and their expected ranges"
-              onClick={() => setRegionCat(v => !v)}>{regionCat ? 'HIDE REGION/ALT' : 'REGION/ALT'}</button>}
           </div>
           {!lite && <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap',marginTop:'6px'}}>
             <span style={{color:C.grey,fontSize:'9px',letterSpacing:'.15em'}}
@@ -640,7 +634,12 @@ export default function RunAllPanel({ url, state, onClose }) {
               style={{...btn('s'),padding:'2px 8px',fontSize:'9px',
                       ...(report === r.cat ? { borderColor:C.textBright, color:C.textBright } : {})}}
               onClick={() => setReport(v => (v === r.cat ? null : r.cat))}>{r.label}</button>)}
-            <span style={{color:C.grey,fontSize:'9px'}}>· region/altitude: REGION/ALT · fuel quality: FQS ANALYSIS</span>
+            <button style={{...btn('s'),padding:'2px 8px',fontSize:'9px'}}
+              title="The region and altitude tests (US, California/Japan, RoW, Switzerland/Sweden) against their baselines (cl_ramp_to_3000 / 6000, warm_idle_5s), one table per ROM pair: fuel %, timing °, rpm and load changes and their expected ranges"
+              onClick={() => setRegionCat(v => !v)}>{regionCat ? 'HIDE REGION/ALT' : 'REGION/ALT'}</button>
+            <button style={{...btn('s'),padding:'2px 8px',fontSize:'9px'}}
+              title="fqs_analysis.py (run_all.sh step 5) on the iverilog and Verilator dash logs as they are now: how each FQS position changes the injector pulse width and the ignition timing"
+              onClick={() => (fqs ? setFqs(null) : loadFqs())}>{fqs ? 'HIDE FQS ANALYSIS' : 'FQS ANALYSIS'}</button>
           </div>}
           {report && <CategoryReport key={report} url={url} cat={report} folders={folders} active={active} btn={btn} inp={inp} />}
           {regionCat && <RegionCat url={url} folders={folders} active={active} btn={btn} inp={inp} />}
