@@ -67,7 +67,7 @@ export const usableThreads = h => (h?.hosts ?? []).filter(x => x.enabled && x.st
 // any other pair <dme>+<klr> (a saved setup's folder is its name: the
 // bridge's presets carry it as folder, which the panel uses first)
 const NAMED_ROM_FOLDERS = { '89DME_951pin+89KLR_951': '1989_stock', '28PIN_86DME+86KLR_951': '1986_stock',
-                            '28PIN_DME_PERFORMANCE+87KLR_951': 'CarPokes_performance' };
+                            '28PIN_DME_PERFORMANCE+89KLR_951': 'CarPokes_performance' };
 const romStem = f => String(f).replace(/\\/g, '/').split('/').pop().replace(/\.[^.]*$/, '');
 export function romFolder(dme, klr) {
   const key = `${romStem(dme || '89DME_951pin.mem')}+${romStem(klr || '89KLR_951.mem')}`;
