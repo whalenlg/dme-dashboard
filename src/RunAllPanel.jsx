@@ -1,4 +1,6 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
+import { usePopouts } from "./popouts.js";
+import { Popout } from "./popout.jsx";
 import RegressHosts from "./RegressHosts.jsx";
 import HostTest from "./HostTest.jsx";
 import InstallTestsPanel from "./InstallTestsPanel.jsx";
@@ -154,7 +156,9 @@ export default function RunAllPanel({ url, state, onClose }) {
   const [fqs, setFqs] = useState(null);              // null = closed; {loading} | {text, at, ...} | {error}
   const [fqsRom, setFqsRom] = useState(null);        // the FQS analysis' ROM folder; null = the picked pair's
   const [variants, setVariants] = useState(false);    // the ROM VARIANTS view is open
-  const [report, setReport] = useState(null);         // the open group report's cat (REPORT_CATS: shown under its group's line), or null
+  const pop = usePopouts();                            // the group reports' windows (REPORT_CATS), report_<cat> → window
+  // the reports draw into their windows from here: close them with the panel
+  useEffect(() => () => pop.closeAll(), [pop.closeAll]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(null);
   const hostState = useRegressHosts(url, true);
   const [useHosts, setUseHosts] = useState(true);
@@ -464,12 +468,13 @@ export default function RunAllPanel({ url, state, onClose }) {
                                       maxHeight:'480px',overflow:'auto',whiteSpace:'pre',lineHeight:1.35,margin:'6px 0 0'}}>{fqs.text}</pre>}
   </div>);
 
-  // a group's report, on its line: greyed while the run has its tests still to finish
+  // a group's report button, on its line: greyed while the run has its tests
+  // still to finish; the report opens in a window of its own (popouts.js)
   const reportOf = g => REPORT_CATS.find(r => r.anchor === g.anchor);
+  const winOf = r => pop.wins[`report_${r.cat}`];
   const openReport = r => {
-    if (report === r.cat) { setReport(null); if (r.cat === 'fqs') setFqs(null); return; }
-    setReport(r.cat);
-    if (r.cat === 'fqs') loadFqs(); else setFqs(null);
+    if (winOf(r)) { pop.close(`report_${r.cat}`); return; }
+    if (pop.open(`report_${r.cat}`, `${r.label} REPORT — DME 951 regressions`, 1400, 900) && r.cat === 'fqs') loadFqs();
   };
   const reportView = cat => cat === 'fqs' ? fqsView
     : cat === 'region' ? <RegionCat url={url} folders={folders} active={active} btn={btn} inp={inp} />
@@ -477,6 +482,9 @@ export default function RunAllPanel({ url, state, onClose }) {
 
   return (
     <div style={{position:'fixed',inset:0,background:'#020502ee',zIndex:100,display:'flex',justifyContent:'center',overflow:'auto'}}>
+      {/* the group reports, each in its window */}
+      {!lite && REPORT_CATS.map(r => <Popout key={r.cat} entry={winOf(r)} title={`${r.label} REPORT`} sub={r.title}>
+        {reportView(r.cat)}</Popout>)}
       <div style={{background:C.bg,border:`1px solid #0d4a0d`,borderRadius:'4px',padding:'16px',width:'1100px',maxWidth:'96vw',
                    margin:'2vh 0',height:'fit-content',textAlign:'left',color:C.text}}>
         {/* ── Title ── */}
@@ -841,10 +849,9 @@ export default function RunAllPanel({ url, state, onClose }) {
                     title={gp?.pending ? `${gr.label}: once the run has finished this group's tests (${gp.pending} to go)` : gr.title}
                     style={{...btn('s', !!gp?.pending),padding:'2px 8px',fontSize:'9px',flexShrink:0,whiteSpace:'nowrap',
                             ...(gp?.pending ? { opacity:0.35, cursor:'default' } : {}),
-                            ...(report === gr.cat ? { borderColor:C.textBright, color:C.textBright } : {})}}
-                    onClick={() => openReport(gr)}>{report === gr.cat ? `HIDE ${gr.label}` : gr.label}</button>}
+                            ...(winOf(gr) ? { borderColor:C.textBright, color:C.textBright } : {})}}
+                    onClick={() => openReport(gr)}>{winOf(gr) ? `CLOSE ${gr.label}` : `${gr.label} ↗`}</button>}
                 </div>
-                {!lite && gr && report === gr.cat && reportView(gr.cat)}
                 {isOpen && <div style={{margin:'4px 0 6px 22px'}}>
                   {g.tests.map(t => (
                     <div key={t.name} style={{display:'flex',alignItems:'flex-start',gap:'8px',padding:'1px 0'}}>

@@ -109,7 +109,7 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
     load({ order: next ? folders.filter(x => next.has(x)) : [] });
   };
   const logHref = (rom, s, test) =>
-    `${window.location.pathname}?log=${encodeURIComponent(`${url}/logs/${encodeURIComponent(rom)}/${SIDE_DIR[s]}/${test}.dash.log`)}`;
+    `${window.location.origin}${window.location.pathname}?log=${encodeURIComponent(`${url}/logs/${encodeURIComponent(rom)}/${SIDE_DIR[s]}/${test}.dash.log`)}`;
 
   const roms = res?.roms ?? [];
   const cols = res?.columns ?? [];

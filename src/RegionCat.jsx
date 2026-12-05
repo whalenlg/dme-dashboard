@@ -147,7 +147,7 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
     load({ order: next ? folders.filter(x => next.has(x)) : [] });
   };
   const logHref = (rom, s, test) =>
-    `${window.location.pathname}?log=${encodeURIComponent(`${url}/logs/${encodeURIComponent(rom)}/${SIDE_DIR[s]}/${test}.dash.log`)}`;
+    `${window.location.origin}${window.location.pathname}?log=${encodeURIComponent(`${url}/logs/${encodeURIComponent(rom)}/${SIDE_DIR[s]}/${test}.dash.log`)}`;
 
   const roms = res?.roms ?? [];
   // one chart series per ROM folder and suite, coloured by the ROM's place in the folder list
