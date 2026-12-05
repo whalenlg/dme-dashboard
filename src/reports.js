@@ -30,3 +30,8 @@ export function stateLabel(x) {
   return [x.mtime ? `${x.state}; older log` : x.state, COL.grey];
 }
 
+// a report's tables, for CompareTable: one per ROM folder and simulator
+export const compareTables = roms => roms.flatMap(r => r.sides.map(sd => ({
+  key: `${r.rom}/${sd.sim}`, rows: sd.rows,
+  short: roms.some(o => o.sides.length > 1) ? `${r.rom} ${sd.sim === 'verilator' ? 'VL' : 'IV'}` : r.rom,
+  title: `${r.rom} · ${sd.sim === 'verilator' ? 'Verilator' : 'iverilog'} · ${sd.images?.DME ?? '?'} + ${sd.images?.KLR ?? '?'}` })));

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { fmtAge, stateLabel } from "./reports.js";
+import { fmtAge, stateLabel, compareTables } from "./reports.js";
+import { CompareTable } from "./CategoryReport.jsx";
 
 // ─────────────────────────────────────────────────────────────────
 //  REGION/ALT (in RUN REGRESSIONS): the "Region and altitude" tests
@@ -124,6 +125,9 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
   const [sim, setSim] = useState('verilator');
   const [res, setRes] = useState({ loading: true }); // {loading} | GET /runall/regioncat | {error}
   const [hover, setHover] = useState(null);
+  const [cmp, setCmp] = useState(false);       // COMPARE ROMS: the tables side by side in one
+  const [onlyDiff, setOnlyDiff] = useState(false);
+  const [hot, setHot] = useState(null);
   const chartBox = useRef(null);
   // the tooltip's place, relative to the chart box, worked out on hover
   const onHover = h => {
@@ -150,6 +154,21 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
     `${window.location.origin}${window.location.pathname}?log=${encodeURIComponent(`${url}/logs/${encodeURIComponent(rom)}/${SIDE_DIR[s]}/${test}.dash.log`)}`;
 
   const roms = res?.roms ?? [];
+  // COMPARE ROMS: each row's changes against its baseline, as CompareTable takes them
+  const CMP_COLS = [
+    { key: 'fuel_pct', label: 'fuel Δ', unit: '%', dec: 1, title: 'Settled injector pulse width change against the baseline' },
+    { key: 'timing_deg', label: 'timing Δ', unit: '°', dec: 2, title: 'Settled ignition advance change against the baseline' },
+    { key: 'rpm', label: 'rpm', dec: 0, title: 'Settled rpm of the test' },
+    { key: 'rpm_d', label: 'Δrpm', dec: 0, title: 'Settled rpm change against the baseline' },
+    { key: 'load_d', label: 'Δload', dec: 0, title: 'Settled load index (49h) change' },
+  ];
+  const tables = compareTables(roms.map(r => ({ ...r, sides: r.sides.map(sd => ({ ...sd, rows: sd.rows.map(x => ({
+    ...x, test: `${x.family} · ${x.setting}`,
+    values: x.delta ? { fuel_pct: x.delta.fuel_pct, timing_deg: x.delta.timing_deg, rpm: x.own?.rpm,
+                        rpm_d: x.delta.rpm, load_d: x.delta.load } : {},
+    checks: { fuel_pct: x.checks?.fuel, timing_deg: x.checks?.timing },
+  })) })) })));
+  const comparing = cmp && tables.length > 1;
   // one chart series per ROM folder and suite, coloured by the ROM's place in the folder list
   const series = [];
   for (const r of roms) for (const sd of r.sides) {
@@ -181,6 +200,14 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
             <option value="both">Verilator + iverilog</option>
           </select></label>
         {active && <span style={{color:C.amber}}>a run is going: rows say which are running, queued or from an older run</span>}
+        <button style={{...btn('s', tables.length < 2),padding:'2px 8px',fontSize:'9px',
+                        ...(comparing ? { borderColor:C.textBright, color:C.textBright } : {})}}
+          disabled={tables.length < 2}
+          title={tables.length < 2 ? 'Tick two or more ROM folders (or pick Verilator + iverilog) to compare them'
+            : 'One table: a row per setting, each ROM\'s change side by side under every column, the ones that differ marked'}
+          onClick={() => setCmp(v => !v)}>{comparing ? 'SEPARATE TABLES' : 'COMPARE ROMS'}</button>
+        {comparing && <label style={{display:'flex',alignItems:'center',gap:'4px',cursor:'pointer'}}>
+          <input type="checkbox" checked={onlyDiff} onChange={e => setOnlyDiff(e.target.checked)} />only settings that differ</label>}
         <button style={{...btn('s', res?.loading),marginLeft:'auto',padding:'2px 8px',fontSize:'9px'}}
           disabled={!!res?.loading} onClick={() => load()}>REFRESH</button>
       </div>
@@ -205,7 +232,9 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
         {res.missing?.length > 0 && <span style={{color:C.amber}}> · no logs in {res.missing.join(', ')}</span>}
       </div>}
 
-      {!res?.loading && roms.map(r => r.sides.map(sd => (
+      {!res?.loading && comparing && <CompareTable tables={tables} cols={CMP_COLS} now={res.now ?? res.at / 1000}
+                                                    onlyDiff={onlyDiff} hot={hot} setHot={setHot} />}
+      {!res?.loading && !comparing && roms.map(r => r.sides.map(sd => (
         <div key={`${r.rom}/${sd.sim}`} style={{marginTop:'10px'}}>
           <div style={{color:C.textBright,fontSize:'10px',letterSpacing:'.1em'}}>
             {r.rom} <span style={{color:C.textDim,letterSpacing:0}}>
