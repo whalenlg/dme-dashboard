@@ -22,6 +22,8 @@ import { useState, useEffect, useRef, useCallback } from "react";
 //                        the list is fetched again on SIM: [SNAP] ready|deleted
 //  SIM: [WATCH] / [WRITES] / [WRITERS]: watchpoints and the sim's write log
 //                        (who changed each RAM byte, from reset), see parseWrites
+//  SIM: [VARIANT] 951|na: which engine the bridge runs (bridge.mjs --variant
+//                        na: the 944 NA, a DME without a KLR); live.variant
 //  SIM: [PROF]: the routine profile (calls, min / avg / max time per routine
 //                        and interrupt), see parseProf
 //  SIM: [IGN] / [INJ] lines (per-spark ignition and per-shot injector
@@ -157,6 +159,7 @@ export function useLiveSim(url, onLogLines) {
   const [warnings, setWarnings] = useState([]);   // "DME: [WARN] ..." lines, newest last
   const [ign, setIgn]       = useState({ dme: [], klr: [], inj: [] });   // [{t: ms, w: pulse ms}]
   const [roms, setRoms]     = useState({ dme: null, klr: null });   // path of the image in each EPROM
+  const [variant, setVariant] = useState('951');   // SIM: [VARIANT]: '951' (DME + KLR) or 'na' (944 NA, no KLR)
   const [asmSrc, setAsmSrc] = useState({ dme: null, klr: null });   // {workbook, match, patched: bytes edited, saved: kept as} each listing came from
   const [snapshots, setSnapshots] = useState([]);   // bridge's list, newest first
   const [snapCfg, setSnapCfg] = useState({ auto: true, brk: false, taken: 0, max: 25 });
@@ -303,6 +306,8 @@ export function useLiveSim(url, onLogLines) {
         for (const [k, v] of Object.entries(parseKV(rest))) r[k] = k === 't_ms' ? +v : parseInt(v, 16);
         setRegs(g => ({ ...g, [cpu]: r }));
         if (cpu === 'dme') setDmeRegsHist(h => capped([...h, r], MAX_REGS));
+      } else if (kind === 'VARIANT') {
+        setVariant(rest.trim() === 'na' ? 'na' : '951');
       } else if (kind === 'ROM') {
         const [, cpu, path] = rest.match(/^(dme|klr) (.*)$/) ?? [];
         if (cpu) setRoms(r => ({ ...r, [cpu]: path }));
@@ -494,6 +499,6 @@ export function useLiveSim(url, onLogLines) {
     if (r) setError(null);
   }, [snapCall]);
 
-  return { connected, sim, inputs, bps, bpConds, watches, writes, writers, prof, trace, error, asm, asmSrc, regs, dmeRegsHist, traceCtx, ign, warnings, historyFull, captureArmed, captureResult, disarmCapture, roms, send, restart, capture, loadRom, patchRom, revertRom, setupsVer,
+  return { connected, sim, inputs, bps, bpConds, watches, writes, writers, prof, trace, error, asm, asmSrc, regs, dmeRegsHist, traceCtx, ign, warnings, historyFull, captureArmed, captureResult, disarmCapture, roms, variant, send, restart, capture, loadRom, patchRom, revertRom, setupsVer,
            snapshots, snapCfg, interval, loadedSnap, snapBusy, loadSnapshot, addTestSnapshot, deleteSnapshot, deleteSnapshots, downloadSnapshot, uploadSnapshot, snapshotDetail };
 }
