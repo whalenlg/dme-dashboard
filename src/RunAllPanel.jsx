@@ -519,7 +519,7 @@ export default function RunAllPanel({ url, state, onClose }) {
                    margin:'2vh 0',height:'fit-content',textAlign:'left',color:C.text}}>
         {/* ── Title ── */}
         <div style={{display:'flex',alignItems:'baseline',gap:'12px',borderBottom:'1px solid #0d4a0d',paddingBottom:'10px',marginBottom:'12px'}}>
-          <div style={{color:C.textBright,fontSize:'13px',fontFamily:"'Orbitron',monospace",letterSpacing:'0.08em'}}>▶ {na ? '944 NA' : '951'} RUN REGRESSIONS</div>
+          <div style={{color:C.textBright,fontSize:'13px',fontFamily:"'Orbitron',monospace",letterSpacing:'0.08em'}}>▶ {na ? '944 NA' : '951 DME AND KLR'} RUN REGRESSIONS</div>
           {mode && <span style={{color:'#66ddaa',fontSize:'10px'}}>
             {lite ? 'lite package · run_tests.py' : 'developer install · dme_klr/run_all.sh'} · {url}
           </span>}
