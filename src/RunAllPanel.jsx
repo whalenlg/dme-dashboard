@@ -140,7 +140,12 @@ export default function RunAllPanel({ url, state, onClose }) {
 
   // ── Options ───────────────────────────────────────────────
   const [sel, setSel] = useState(null);             // Set of picked tests; null = all
-  const picked = useMemo(() => sel ?? new Set(allTests.map(t => t.name)), [sel, allTests]);
+  // (only tests the bridge lists now: a pick kept from before its list
+  // changed, e.g. a renamed test or another variant's, is dropped)
+  const picked = useMemo(() => {
+    const known = new Set(allTests.map(t => t.name));
+    return sel ? new Set([...sel].filter(n => known.has(n))) : known;
+  }, [sel, allTests]);
   const [vl, setVl] = useState(true);
   const [iv, setIv] = useState(true);
   const [workers, setWorkers] = useState(null);
