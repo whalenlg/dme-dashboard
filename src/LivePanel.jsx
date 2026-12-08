@@ -116,7 +116,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
       {live.historyFull && connected && !running &&
         <HistoryFull full={live.historyFull} capture={() => captureRef.current?.()} send={send} />}
       {capRes && <CaptureResult res={capRes} onClose={() => setCapRes(null)} />}
-      <RomRow url={url} setupsVer={live.setupsVer} roms={roms} asmSrc={asmSrc} paused={connected && sim.state === 'paused'} loadRom={loadRom}
+      <RomRow url={url} noKlr={live.variant === 'na'} setupsVer={live.setupsVer} roms={roms} asmSrc={asmSrc} paused={connected && sim.state === 'paused'} loadRom={loadRom}
               comparing={comparing} toggleCompare={toggleCompare} />
       <SnapshotPanel live={live} running={running} url={url} />
       {error && <div style={{...panel,color:C.red,fontSize:'11px'}}>
@@ -392,7 +392,7 @@ function RunBar({ cpu, sim, connected, running, send, restart, rpm }) {
 }
 
 // ── ROM images: what each EPROM holds, and loading another .mem ──
-function RomRow({ url, setupsVer, roms, asmSrc, paused, loadRom, comparing, toggleCompare }) {
+function RomRow({ url, noKlr, setupsVer, roms, asmSrc, paused, loadRom, comparing, toggleCompare }) {
   const [reset, setReset] = useState(true);
   const pick = { dme: useRef(null), klr: useRef(null) };
   // Image setups (named DME + KLR pairs, GET <bridge>/setups): the
@@ -418,22 +418,24 @@ function RomRow({ url, setupsVer, roms, asmSrc, paused, loadRom, comparing, togg
   return (
     <div style={{...panel,display:'flex',gap:'14px',rowGap:'3px',alignItems:'center',flexWrap:'wrap',fontSize:'10px',padding:'5px 10px'}}>
       <span style={{...title,marginBottom:0}}>ROM IMAGES</span>
-      {/* the SETUP line first, then the images in each EPROM */}
+      {/* the SETUP line first, then the images in each EPROM (the 944 NA
+          has no KLR: its DME image only, and its own setups, a DME image each) */}
       <span style={{display:'inline-flex',gap:'6px',alignItems:'center'}}
-            title="A setup is a named DME + KLR pair. Save one from the list of edits (click a red (modified) image name) after SAVE AS">
+            title={noKlr ? 'A setup is a named 944 NA DME image (this bridge lists only the 944 NA setups)'
+              : 'A setup is a named DME + KLR pair. Save one from the list of edits (click a red (modified) image name) after SAVE AS'}>
         <span style={{color:C.textDim}}>SETUP</span>
         <select value={setupSel} onFocus={loadSetups} style={{...inp,maxWidth:'220px'}}
                 onChange={e => e.target.value === '\u0000new' ? openNew() : setSetupSel(e.target.value)}>
           <option value="">pick…</option>
           {setups.map(x => <option key={x.name} value={x.name} disabled={!x.ok}>
-            {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme} + {x.klr}{x.ok ? '' : ' (image missing)'}</option>)}
+            {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme}{x.klr ? ` + ${x.klr}` : ''}{x.ok ? '' : ' (image missing)'}</option>)}
           <option value={'\u0000new'}>＋ New setup…</option>
         </select>
         <button style={btn(!!adding, C.textBright)} onClick={() => adding ? setAdding(false) : openNew()}
-                title="Make a new setup: name it and pick the DME and KLR images">＋ NEW</button>
+                title={`Make a new setup: name it and pick the ${noKlr ? 'DME image' : 'DME and KLR images'}`}>＋ NEW</button>
         <button style={{...btn(false), cursor: paused && chosen ? 'pointer' : 'not-allowed'}} disabled={!paused || !chosen?.ok}
                 onClick={() => setupCall(`/setups/${encodeURIComponent(setupSel)}/load${reset ? '?reset=1' : ''}`, 'POST')}
-                title={chosen ? `Load ${chosen.dme} into the DME and ${chosen.klr} into the KLR${reset ? ', then restart at t=0' : ' in place'}` : 'Pick a setup'}>LOAD SETUP</button>
+                title={chosen ? `Load ${chosen.dme} into the DME${chosen.klr ? ` and ${chosen.klr} into the KLR` : ''}${reset ? ', then restart at t=0' : ' in place'}` : 'Pick a setup'}>LOAD SETUP</button>
         {chosen && !chosen.builtin && (
           <button style={btn(false, C.red)} title={`Delete the setup ${chosen.name} (the images stay)`}
                   onClick={async () => confirm(`Delete the setup ${chosen.name}? The images stay.`)
@@ -442,11 +444,11 @@ function RomRow({ url, setupsVer, roms, asmSrc, paused, loadRom, comparing, togg
         {setupErr && <span style={{color:C.red}}>{setupErr}</span>}
       </span>
       {!adding && <span style={{flexBasis:'100%',height:0}} />}
-      {adding && <NewSetupForm url={url} start={{ dme: chosen?.dme ?? roms?.dme, klr: chosen?.klr ?? roms?.klr }}
+      {adding && <NewSetupForm url={url} noKlr={noKlr} start={{ dme: chosen?.dme ?? roms?.dme, klr: chosen?.klr ?? roms?.klr }}
                                style={{flexBasis:'100%',borderTop:`1px solid ${C.border}`,paddingTop:'5px'}}
                                onCancel={() => setAdding(false)}
                                onSaved={async name => { setAdding(false); await loadSetups(); setSetupSel(name); }} />}
-      {['dme', 'klr'].map(cpu => (
+      {(noKlr ? ['dme'] : ['dme', 'klr']).map(cpu => (
         <span key={cpu} style={{display:'inline-flex',gap:'6px',alignItems:'center'}}>
           <span style={{color:C.textDim}}>{cpu.toUpperCase()}</span>
           <RomName path={roms?.[cpu]} cpu={cpu} bridge={url} style={{color:C.textBright}} title={roms?.[cpu] ?? ''} />
