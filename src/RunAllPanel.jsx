@@ -9,7 +9,7 @@ import RegionCat from "./RegionCat.jsx";
 import CategoryReport from "./CategoryReport.jsx";
 import { REPORT_CATS } from "./reports.js";
 import { SetupPicker } from "./newSetup.jsx";
-import { useRegressHosts, usableThreads, romFolder } from "./runAll.js";
+import { useRegressHosts, usableThreads, romFolder, romStem } from "./runAll.js";
 
 // ─────────────────────────────────────────────────────────────────
 //  RUN REGRESSIONS: the regression suite from the dashboard
@@ -128,6 +128,10 @@ export default function RunAllPanel({ url, state, onClose }) {
   const { info, err, refresh } = state;
   const mode = info?.mode;
   const lite = mode === 'lite';
+  // the 944 NA bridge (bridge.mjs --variant na): no KLR, so no KLR image,
+  // no DME + KLR pairs, and its logs in tmp/dme_na/<DME image>
+  const na = info?.variant === 'na';
+  const vdir = na ? 'dme_na' : 'dme_klr';
   const run = info?.run;
   const groups = useMemo(() => info?.groups ?? [], [info?.groups]);
   const allTests = useMemo(() => groups.flatMap(g => g.tests), [groups]);
@@ -165,7 +169,7 @@ export default function RunAllPanel({ url, state, onClose }) {
   const remoteW = useHosts ? usableThreads(hostState.hosts) : 0;
   const ivOn = iv && !lite;
   // the picked tests with iverilog debug switches on (each its own build, always here)
-  const DBG = [['DME_DEBUG', 'D', 'DME debug'], ['DME_DEEP_DEBUG', 'DD', 'DME deep debug'], ['KLR_DEBUG', 'K', 'KLR debug']];
+  const DBG = [['DME_DEBUG', 'D', 'DME debug'], ['DME_DEEP_DEBUG', 'DD', 'DME deep debug'], ...(na ? [] : [['KLR_DEBUG', 'K', 'KLR debug']])];
   const dbgTests = ivOn ? Object.keys(debug).filter(t => picked.has(t)) : [];
   const toggleDbg = (t, f) => setDebug(d => {
     const cur = d[t] ?? [];
@@ -231,16 +235,17 @@ export default function RunAllPanel({ url, state, onClose }) {
   const romSel = (active && !runPairs && run?.opts?.roms) || rom || onePair || romInfo?.default || { dme:'', klr:'' };
   const romPreset = romInfo?.presets?.find(p => p.dme === romSel.dme && p.klr === romSel.klr);
   // the picked pair's log folder, and the ones there are, for FQS ANALYSIS
-  const pickFolder = multi ? pairList[0] : (romPreset?.folder ?? romFolder(romSel.dme, romSel.klr));
+  const pickFolder = na ? romStem(romSel.dme || '944NA_DME_28pin.mem').replace(/[^A-Za-z0-9_.+-]/g, '_').replace(/^\./, '_')
+    : multi ? pairList[0] : (romPreset?.folder ?? romFolder(romSel.dme, romSel.klr));
   const fqsFolder = fqsRom ?? pickFolder;
   const folders = [...new Set([pickFolder, ...(info?.romFolders ?? [])])];
-  const noPair = !lite && !!romInfo && !rom && !pairList.length;
+  const noPair = !na && !lite && !!romInfo && !rom && !pairList.length;
   const start = async () => {
     setBusy('starting');
     const body = { workers: w, interval_ms: +interval || 100, tests: [...picked] };
     body.useHosts = useHosts;
     if (multi) body.pairs = pairList;
-    else if (romInfo) body.roms = { dme: romSel.dme, klr: romSel.klr };
+    else if (romInfo) body.roms = na ? { dme: romSel.dme } : { dme: romSel.dme, klr: romSel.klr };
     if (lite) { if (+simMs > 0) body.sim_ms = +simMs; }
     else Object.assign(body, { sims: [vl && 'verilator', ivOn && 'iverilog'].filter(Boolean),
                                // the installer tests run from their own page (INSTALLER TESTS), not as step 6
@@ -455,7 +460,7 @@ export default function RunAllPanel({ url, state, onClose }) {
       <span style={{color:C.textBright,letterSpacing:'.15em',fontSize:'9px'}}>FQS ANALYSIS</span>
       <span>{fqs.loading ? 'running fqs_analysis.py…' : fqs.error ? <span style={{color:C.red}}>{fqs.error}</span>
         : `fqs_analysis.py on the ${fqs.rom ?? fqsFolder} logs as of ${new Date(fqs.at).toLocaleTimeString()}${fqs.exit ? ` (exit ${fqs.exit})` : ''}`}</span>
-      <label style={{display:'flex',alignItems:'center',gap:'5px'}} title="Whose logs: each ROM pair's runs are in its own folder, tmp/dme_klr/<folder>">ROM folder
+      <label style={{display:'flex',alignItems:'center',gap:'5px'}} title={na ? 'Whose logs: each DME image\'s runs are in its own folder, tmp/dme_na/<folder>' : 'Whose logs: each ROM pair\'s runs are in its own folder, tmp/dme_klr/<folder>'}>ROM folder
         <select value={fqsFolder} disabled={fqs.loading} style={{...inp,fontSize:'10px',padding:'1px 4px'}}
           onChange={e => { setFqsRom(e.target.value); loadFqs(e.target.value); }}>
           {folders.map(f => <option key={f} value={f}>{f}</option>)}
@@ -518,16 +523,17 @@ export default function RunAllPanel({ url, state, onClose }) {
             {romInfo && <div style={{gridColumn:'1 / -1'}}>
               {/* the SETUP row first, as in the live ROM IMAGES row: LOAD SETUP picks its pair for the run */}
               <div style={{display:'flex',flexWrap:'wrap',gap:'6px',alignItems:'center',marginBottom:'6px'}}>
-                <SetupPicker url={url} disabled={locked} start={romSel} reloadKey={info?.roms?.presets?.length}
-                  loadTitle={x => `Run every test on ${x.dme} (DME) + ${x.klr} (KLR)`}
+                <SetupPicker url={url} disabled={locked} start={romSel} reloadKey={info?.roms?.presets?.length} noKlr={na}
+                  loadTitle={x => na ? `Run every test on ${x.dme} (DME)` : `Run every test on ${x.dme} (DME) + ${x.klr} (KLR)`}
                   onLoad={x => {
+                    if (na) { setRom({ dme: x.dme, klr: null }); refresh?.(); return; }
                     const p = presets.find(y => y.dme === x.dme && y.klr === x.klr);
                     if (p && !lite) { setRom(null); setPairs(new Set([p.folder])); } else setRom({ dme: x.dme, klr: x.klr });
                     refresh?.();
                   }} />
               </div>
               <div style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em',marginBottom:'4px'}}>ROM IMAGES (EVERY TEST)</div>
-              {!lite && presets.length > 0 && <div style={{display:'flex',flexWrap:'wrap',gap:'4px 16px',alignItems:'center',marginBottom:'5px'}}>
+              {!lite && !na && presets.length > 0 && <div style={{display:'flex',flexWrap:'wrap',gap:'4px 16px',alignItems:'center',marginBottom:'5px'}}>
                 <span style={{color:C.textDim,fontSize:'10px'}} title="Each test runs once per ticked pair and simulator (run_all.sh --roms), each pair in its own folder">ROM pairs:</span>
                 {presets.map(p => {
                   const on = runPairs ? runPairs.includes(p.folder) : !rom && pairs.has(p.folder);
@@ -546,15 +552,15 @@ export default function RunAllPanel({ url, state, onClose }) {
                 {!lite && !rom && !pairList.length && !runPairs && <span style={{color:C.amber,fontSize:'10px'}}>Tick a ROM pair, or pick one below.</span>}
               </div>}
               {!(multi || runPairs?.length > 1) && <div style={{display:'flex',flexWrap:'wrap',gap:'6px 14px',alignItems:'center'}}>
-                <select value={romPreset ? romPreset.name : 'custom'} disabled={locked} style={inp}
+                {!na && <select value={romPreset ? romPreset.name : 'custom'} disabled={locked} style={inp}
                   title="A DME + KLR pair the developer scripts use (run89.sh, run86.sh, run_carpokes.sh), or any two images"
                   onChange={e => { const p = romInfo.presets.find(x => x.name === e.target.value);
                                    if (p?.custom) setRom({ dme: p.dme, klr: p.klr });
                                    else if (p) { setRom(null); setPairs(new Set([p.folder ?? romFolder(p.dme, p.klr)])); } }}>
                   {romInfo.presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
                   <option value="custom" disabled={!!romPreset}>custom pair</option>
-                </select>
-                {['dme', 'klr'].map(cpu => (
+                </select>}
+                {(na ? ['dme'] : ['dme', 'klr']).map(cpu => (
                   <label key={cpu} style={lbl(locked)}>
                     <span style={{color:cpu === 'klr' ? C.blue : C.textBright}}>{cpu.toUpperCase()}</span>
                     <select value={romSel[cpu]} disabled={locked} style={inp}
@@ -567,8 +573,8 @@ export default function RunAllPanel({ url, state, onClose }) {
                     </select>
                   </label>
                 ))}
-                <span style={{color:C.textDim,fontSize:'10px'}}>as DME_ROM_FILE / KLR_ROM_FILE; the CPU regressions keep their own images.
-                  The tests' logs go in this pair's folder, <code style={{color:C.text,background:'transparent',fontSize:'10px',padding:0}}>tmp/dme_klr/{pickFolder}</code></span>
+                <span style={{color:C.textDim,fontSize:'10px'}}>{na ? 'as DME_ROM_FILE (the 944 NA: no KLR)' : 'as DME_ROM_FILE / KLR_ROM_FILE'}; the CPU regressions keep their own images.
+                  The tests' logs go in this {na ? 'image' : 'pair'}'s folder, <code style={{color:C.text,background:'transparent',fontSize:'10px',padding:0}}>tmp/{vdir}/{pickFolder}</code></span>
               </div>}
             </div>}
             <div>
@@ -790,7 +796,7 @@ export default function RunAllPanel({ url, state, onClose }) {
         <div style={box}>
           <div style={ttl}>
             Test groups <span style={{letterSpacing:0,textTransform:'none'}}>as in the manuals' Appendix A{!lite &&
-              <> · D / DD / K on a test: its iverilog DME / DME deep / KLR debug output (large; that test runs here, built on its own)</>}</span>
+              <> · {na ? 'D / DD on a test: its iverilog DME / DME deep' : 'D / DD / K on a test: its iverilog DME / DME deep / KLR'} debug output (large; that test runs here, built on its own)</>}</span>
             <span style={{marginLeft:'auto',display:'flex',gap:'6px'}}>
               <button style={{...btn('s', locked),padding:'2px 8px',fontSize:'9px'}} disabled={locked} onClick={()=>setSel(null)}>ALL</button>
               <button style={{...btn('s', locked),padding:'2px 8px',fontSize:'9px'}} disabled={locked} onClick={()=>setSel(new Set())}>NONE</button>

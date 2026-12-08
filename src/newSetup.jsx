@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 
 // ─────────────────────────────────────────────────────────────────
-//  NEW SETUP: name a DME + KLR image pair and save it as an image setup
-//  (POST <bridge>/setups). Used by the live ROM IMAGES row (＋ NEW next to
+//  NEW SETUP: name a DME + KLR image pair (the 944 NA: a DME image, noKlr)
+//  and save it as an image setup (POST <bridge>/setups: the bridge files it
+//  under its own variant, 951 or 944 NA, and lists only that variant's). Used by the live ROM IMAGES row (＋ NEW next to
 //  SETUP) and by RUN REGRESSIONS (＋ NEW SETUP next to the ROM pair picker).
 //  The images are the bridge's lists (GET <bridge>/compare/<cpu>/images):
 //  bin_images/<cpu>, the uploads and the images saved from edits, .mem only
@@ -22,7 +23,9 @@ const imgLabel = i => `${i.name}${i.saved ? ' (edited)' : i.src === 'upload' ? '
 
 // start: { dme, klr } image names to preselect when listed (first listed otherwise);
 // onSaved(name, list): after the save, with the bridge's setups list; onCancel()
-export function NewSetupForm({ url, start, onSaved, onCancel, style }) {
+// noKlr: the 944 NA bridge (a DME image only)
+export function NewSetupForm({ url, start, onSaved, onCancel, style, noKlr }) {
+  const cpus = noKlr ? ['dme'] : ['dme', 'klr'];
   const [images, setImages] = useState(null);   // { dme: [...], klr: [...] }
   const [setups, setSetups] = useState([]);
   const [form, setForm] = useState({ name: '', dme: '', klr: '' });
@@ -36,7 +39,7 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style }) {
         return r.ok ? (await r.json()).filter(i => /\.mem$/i.test(i.name) && i.src !== 'edited') : [];
       } catch { return []; }
     };
-    Promise.all([list('dme'), list('klr'),
+    Promise.all([list('dme'), noKlr ? [] : list('klr'),
                  fetch(`${url}/setups`).then(r => r.ok ? r.json() : []).catch(() => [])]).then(([dme, klr, s]) => {
       if (!live) return;
       setImages({ dme, klr });
@@ -49,13 +52,13 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style }) {
 
   const name = form.name.trim();
   const replaces = setups.find(x => x.name === name);
-  const ok = !!name && !!form.dme && !!form.klr && !replaces?.builtin && !busy;
+  const ok = !!name && cpus.every(cpu => !!form[cpu]) && !replaces?.builtin && !busy;
   const save = async () => {
     if (!ok) return;
     setBusy(true); setErr(null);
     try {
       // (no JSON content type, so the bridge gets no CORS preflight)
-      const r = await fetch(`${url}/setups`, { method: 'POST', body: JSON.stringify({ name, dme: form.dme, klr: form.klr }) });
+      const r = await fetch(`${url}/setups`, { method: 'POST', body: JSON.stringify(noKlr ? { name, dme: form.dme } : { name, dme: form.dme, klr: form.klr }) });
       if (!r.ok) { setErr((await r.text()) || `HTTP ${r.status}`); return; }
       onSaved?.(name, await r.json().catch(() => null));
     } catch { setErr(`can't reach the simulator bridge at ${url}`); }
@@ -68,7 +71,7 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style }) {
       <input value={form.name} autoFocus placeholder="setup name" style={{...inp,width:'180px'}}
              onChange={e => setForm(f => ({ ...f, name: e.target.value.replace(/[^\w .+-]/g, '_').slice(0, 64) }))}
              onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onCancel?.(); }} />
-      {['dme', 'klr'].map(cpu => (
+      {cpus.map(cpu => (
         <span key={cpu} style={{display:'inline-flex',gap:'6px',alignItems:'center'}}>
           <span style={{color:C.textDim}}>{cpu.toUpperCase()}</span>
           <select value={form[cpu]} onChange={e => setForm(f => ({ ...f, [cpu]: e.target.value }))} style={{...inp,maxWidth:'260px'}}>
@@ -80,11 +83,12 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style }) {
       ))}
       <button style={{...btn(false), cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : 0.5}} disabled={!ok} onClick={save}
               title={replaces?.builtin ? `${name} is a built-in setup: pick another name`
+                : noKlr ? `Save ${name || 'the setup'}: ${form.dme}, a 944 NA setup. It is listed under SETUP (live and RUN REGRESSIONS) on the 944 NA bridge only.`
                 : `Save ${name || 'the setup'}: ${form.dme} + ${form.klr}. It is listed under SETUP (live) and with RUN REGRESSIONS' ROM pairs.`}>
         {replaces && !replaces.builtin ? 'REPLACE SETUP' : 'SAVE SETUP'}</button>
       <button style={btn(false)} onClick={() => onCancel?.()}>CANCEL</button>
       {replaces && <span style={{color:replaces.builtin ? C.red : C.amber}}>
-        {replaces.builtin ? 'that name is a built-in setup' : `replaces the saved setup ${name} (${replaces.dme} + ${replaces.klr})`}</span>}
+        {replaces.builtin ? 'that name is a built-in setup' : `replaces the saved setup ${name} (${replaces.dme}${replaces.klr ? ` + ${replaces.klr}` : ''})`}</span>}
       {err && <span style={{color:C.red}}>{err}</span>}
     </div>
   );
@@ -95,7 +99,8 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style }) {
 // SETUP and ✕ for a saved one; the NEW SETUP form opens under it.
 // onLoad(setup): LOAD SETUP with the setup picked ({name, dme, klr, ...});
 // loadTitle(setup): its tooltip; start: the images the form starts from
-export function SetupPicker({ url, disabled, onLoad, loadTitle, start, reloadKey }) {
+// noKlr: the 944 NA bridge (its setups are a DME image each)
+export function SetupPicker({ url, disabled, onLoad, loadTitle, start, reloadKey, noKlr }) {
   const [setups, setSetups] = useState([]);
   const [sel, setSel] = useState('');
   const [adding, setAdding] = useState(false);
@@ -115,18 +120,18 @@ export function SetupPicker({ url, disabled, onLoad, loadTitle, start, reloadKey
   const off = { cursor:'not-allowed', opacity:0.5 };
   return (<>
     <span style={{display:'inline-flex',gap:'6px',alignItems:'center',flexWrap:'wrap',fontSize:'10px'}}
-          title="A setup is a named DME + KLR pair">
+          title={noKlr ? 'A setup is a named 944 NA DME image' : 'A setup is a named DME + KLR pair'}>
       <span style={{color:C.textDim}}>SETUP</span>
       <select value={sel} onFocus={load} disabled={disabled} style={{...inp,maxWidth:'220px'}}
               onChange={e => { if (e.target.value === '\u0000new') { setErr(null); setAdding(true); } else setSel(e.target.value); }}>
         <option value="">pick…</option>
         {setups.map(x => <option key={x.name} value={x.name} disabled={!x.ok}>
-          {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme} + {x.klr}{x.ok ? '' : ' (image missing)'}</option>)}
+          {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme}{x.klr ? ` + ${x.klr}` : ''}{x.ok ? '' : ' (image missing)'}</option>)}
         <option value={'\u0000new'}>＋ New setup…</option>
       </select>
       <button style={{...btn(adding), ...(disabled ? off : {})}} disabled={disabled}
               onClick={() => { setErr(null); setAdding(a => !a); }}
-              title="Make a new setup: name it and pick the DME and KLR images">＋ NEW</button>
+              title={`Make a new setup: name it and pick the ${noKlr ? 'DME image' : 'DME and KLR images'}`}>＋ NEW</button>
       <button style={{...btn(false), ...(disabled || !chosen?.ok ? off : {})}} disabled={disabled || !chosen?.ok}
               onClick={() => onLoad?.(chosen)} title={chosen ? loadTitle?.(chosen) : 'Pick a setup'}>LOAD SETUP</button>
       {chosen && !chosen.builtin && !disabled && (
@@ -134,7 +139,7 @@ export function SetupPicker({ url, disabled, onLoad, loadTitle, start, reloadKey
       )}
       {err && <span style={{color:C.red}}>{err}</span>}
     </span>
-    {adding && !disabled && <NewSetupForm url={url} start={chosen ?? start}
+    {adding && !disabled && <NewSetupForm url={url} start={chosen ?? start} noKlr={noKlr}
       style={{flexBasis:'100%',borderTop:`1px solid ${C.border}`,paddingTop:'5px',marginTop:'4px'}}
       onCancel={() => setAdding(false)}
       onSaved={async (name, list) => {
