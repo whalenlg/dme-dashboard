@@ -62,8 +62,13 @@ const C = {
   text:'#00e060', textDim:'#ccddcc', textBright:'#00ff80', amber:'#ffaa00', red:'#ff4444', blue:'#44aaff', grey:'#557755',
 };
 const VERDICT_COL = { PASS:C.textBright, WARN:C.amber, FAIL:C.red, SKIP:C.grey };
-// The manuals' rate: about 40 s of wall time per simulated second, per test
-const WALL_PER_SIM_S = 40;
+// Wall seconds per simulated second of one test on one thread, before
+// this machine has run any (then the bridge's speeds, measured on its last
+// runs of this variant, take over): the shared builds on a recent desktop,
+// Verilator with its C++ clocks. The NA has no KLR, so it runs 2-3 times
+// faster under either simulator.
+const WALL_PER_SIM_S = { '951': { vl: 6, iv: 40 }, na: { vl: 2.5, iv: 20 } };
+const SIM_NAME = { vl: 'Verilator', iv: 'iverilog' };
 // The manuals, kept with the simulator; a group's MANUAL button opens its
 // section of Appendix A (the bridge names the manual and the anchor)
 const DOCS_URL = 'https://github.com/whalenlg/944turbo_dme_klr/blob/main';
@@ -101,14 +106,14 @@ const fmtSize = mb => {
 };
 
 // The longest-first schedule run_tests.py and run_dashboard_parallel.sh
-// use, as wall seconds at the manuals' rate: a run can't end before its
-// longest test, and N workers share the rest
-function estimateWall(lens, workers) {
+// use, over the tests' wall seconds: a run can't end before its longest
+// test, and N workers share the rest
+function estimateWall(walls, workers) {
   const w = Array(Math.max(1, workers)).fill(0);
-  for (const l of [...lens].sort((a, b) => b - a)) {
+  for (const l of [...walls].sort((a, b) => b - a)) {
     let i = 0;
     for (let k = 1; k < w.length; k++) if (w[k] < w[i]) i = k;
-    w[i] += l * WALL_PER_SIM_S;
+    w[i] += l;
   }
   return Math.max(...w);
 }
@@ -208,7 +213,22 @@ export default function RunAllPanel({ url, state, onClose }) {
   // time, sharing the workers and the hosts' threads: a thread that frees up
   // starts the next waiting test of any suite, longest first in each
   const nSuites = Math.max(1, nSims) * nPairs;
-  const est = estimateWall(Array.from({ length: nSuites }, () => pickedLens).flat(), w + remoteW);
+  // each simulator's rate: its speed on this machine's last runs of this
+  // variant when the bridge has one, else the typical one
+  const simsOn = [vl && 'vl', ivOn && 'iv'].filter(Boolean);
+  const wallRate = sim => {
+    const v = info?.speeds?.[sim];
+    return v > 0 ? { s: 1 / v, measured: true } : { s: WALL_PER_SIM_S[na ? 'na' : '951'][sim], measured: false };
+  };
+  const est = estimateWall((simsOn.length ? simsOn : ['vl']).flatMap(sim =>
+    Array.from({ length: nPairs }, () => pickedLens.map(l => l * wallRate(sim).s)).flat()), w + remoteW);
+  const rateText = simsOn.map(sim => {
+    const r = wallRate(sim), v = r.s < 10 ? +r.s.toFixed(1) : Math.round(r.s);
+    return `${v} s per simulated second${simsOn.length > 1 ? ` (${SIM_NAME[sim]})` : ''}${r.measured ? '' : ', typical'}`;
+  }).join(' and ');
+  const rateTitle = simsOn.some(sim => wallRate(sim).measured)
+    ? 'Measured: each simulator\'s speed on the last runs here (the time-left estimate while a run goes uses the same)'
+    : 'Typical speeds until this machine has run some tests; after a run the estimate uses the speeds it measured';
   const simTotal = pickedLens.reduce((a, b) => a + b, 0);
 
   // ── iverilog debug runs: the disk they take ───────────────
@@ -499,7 +519,7 @@ export default function RunAllPanel({ url, state, onClose }) {
                    margin:'2vh 0',height:'fit-content',textAlign:'left',color:C.text}}>
         {/* ── Title ── */}
         <div style={{display:'flex',alignItems:'baseline',gap:'12px',borderBottom:'1px solid #0d4a0d',paddingBottom:'10px',marginBottom:'12px'}}>
-          <div style={{color:C.textBright,fontSize:'13px',fontFamily:"'Orbitron',monospace",letterSpacing:'0.08em'}}>▶ RUN REGRESSIONS</div>
+          <div style={{color:C.textBright,fontSize:'13px',fontFamily:"'Orbitron',monospace",letterSpacing:'0.08em'}}>▶ {na ? '944 NA' : '951'} RUN REGRESSIONS</div>
           {mode && <span style={{color:'#66ddaa',fontSize:'10px'}}>
             {lite ? 'lite package · run_tests.py' : 'developer install · dme_klr/run_all.sh'} · {url}
           </span>}
@@ -666,7 +686,7 @@ export default function RunAllPanel({ url, state, onClose }) {
             {!active && paused && <span style={{color:C.amber,fontSize:'10px'}}>
               paused: git pull, rebuild and restart the bridge if you like, then RESUME</span>}
             {!active && <span style={{color:C.textDim,fontSize:'10px'}}>
-              {fmtDur(simTotal)} simulated{nSims > 1 || multi ? ` per ${[nSims > 1 && 'simulator', multi && 'ROM pair'].filter(Boolean).join(' and ')}` : ''} · about {fmtDur(est)} at {WALL_PER_SIM_S} s per simulated second
+              {fmtDur(simTotal)} simulated{nSims > 1 || multi ? ` per ${[nSims > 1 && 'simulator', multi && 'ROM pair'].filter(Boolean).join(' and ')}` : ''} · about {fmtDur(est)} at <span title={rateTitle}>{rateText}</span>
               {' '}with {w} at a time{remoteW ? ` here + ${remoteW} on regression hosts` : ''}
               {nSuites > 1 ? <> ({nSuites} suites at once, sharing them: a free one takes the next waiting test of any suite)</> : ''}{!lite ? ', plus the CPU regressions and comparison' : ''}
               {showDisk && <span style={{color:C.amber}} title={totalTitle}> · iverilog debug output ({dbgTests.length} test{dbgTests.length === 1 ? '' : 's'}):
