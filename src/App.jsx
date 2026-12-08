@@ -993,6 +993,7 @@ export default function DMEDashboard() {
   const [tab, setTab]           = useState('overview');
   const [tooltip, setTooltip]   = useState(null);
   const [showLog, setShowLog]   = useState(true);
+  const [naLog, setNaLog]       = useState(false);   // the loaded log is a 944 NA's (no KLR)
   const [playing, setPlaying]   = useState(false);
   const [playSpeed, setPlaySpeed] = useState(100); // ms between steps
 
@@ -1040,6 +1041,9 @@ export default function DMEDashboard() {
     });
   }, []);
   const live = useLiveSim(liveUrl, handleLiveLines);
+  // The 944 NA (a DME without a KLR: the bridge's --variant na, or a log
+  // with NA: lines and no KLR: ones): the KLR tabs have nothing to show
+  const noKlr = liveUrl ? live.variant === 'na' : naLog;
   const nextSer = useMemo(() => liveUrl ? liveSeries(data.snapshots, klrData.snapshots, live.ign) : [],
                           [liveUrl, data.snapshots, klrData.snapshots, live.ign]);
   // Pulses arrive with nearly every batch but only those before the newest
@@ -1131,6 +1135,8 @@ export default function DMEDashboard() {
     setLogFileName(label);
     const dme = parseLog(text);
     const klr = parseKLRLog(text);
+    // A 944 NA log (dme_na: no KLR) has NA: [SPARK] lines and no KLR: lines
+    setNaLog(/^NA: \[/m.test(text) && !/^KLR: \[/m.test(text));
     setData(dme);
     setKlrData(klr);
     setZoom(null);
@@ -1600,9 +1606,10 @@ export default function DMEDashboard() {
       {/* ── HEADER ─────────────────────────────────────────── */}
       <div style={S.hdr}>
         <div>
-          <div style={S.title}>▶ PORSCHE 951 DME AND KLR — SIMULATION DEBUG CONSOLE
+          <div style={S.title}>▶ {noKlr ? 'PORSCHE 944 NA DME' : 'PORSCHE 951 DME AND KLR'} — SIMULATION DEBUG CONSOLE
             <span style={S.version} title={version.tip}>{version.label}</span></div>
-          <div style={S.sub}>BOSCH MOTRONIC · INTEL 8051 + 8048 · PORSCHE 944 TURBO</div>
+          <div style={S.sub}>{noKlr ? 'BOSCH MOTRONIC · INTEL 8051 · PORSCHE 944 NA (NO KLR)'
+                                    : 'BOSCH MOTRONIC · INTEL 8051 + 8048 · PORSCHE 944 TURBO'}</div>
           {logFileName && (
             <div style={{color:'#66ddaa',fontSize:'10px',marginTop:'3px',
                          fontFamily:"'Courier New',monospace",letterSpacing:'0.05em'}}>
@@ -1662,8 +1669,8 @@ export default function DMEDashboard() {
             i === 0 && perfButton('dme'),
           ])}
         </div>
-        {/* Row 2 — KLR tabs */}
-        <div style={S.tabRowKlr}>
+        {/* Row 2 — KLR tabs (none on the 944 NA, which has no KLR) */}
+        {!noKlr && <div style={S.tabRowKlr}>
           {KLR_ROW.map((t, i)=>[
             <button key={t} style={S.tabKlr(tabOn(t))} onClick={()=>openTab(t)}
               title={liveUrl ? `Open ${TAB_LABEL[t]} in its own window` : TAB_TITLE[t]}>
@@ -1672,7 +1679,7 @@ export default function DMEDashboard() {
             i === 0 && codeButton('klr'),
             i === 0 && perfButton('klr'),
           ])}
-        </div>
+        </div>}
         {/* Row 3 — DME + KLR together */}
         <div style={S.tabRowKlr}>
           <button style={S.tab(tabOn('timeline'))} onClick={()=>openTab('timeline')}
