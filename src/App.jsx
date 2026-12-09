@@ -1461,7 +1461,7 @@ export default function DMEDashboard() {
     const { snap, iram, ports, fuelMsV, fuelNext, load16, wu16, lmbd16, klrIdx, seekTo } = v;
     return (
     <>
-    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} p3={ports?.p3}
+    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} noKlr={noKlr} p3={ports?.p3}
       fuelMsV={fuelMsV} fuelNext={fuelNext} load16={load16} wu16={wu16} lmbd16={lmbd16}
       minmax={minmax} clEverActive={clEverActive} />}
     {t==='ports'    && <PortsTab ports={ports}
@@ -1473,9 +1473,9 @@ export default function DMEDashboard() {
           onSeek={seekTo} range={zoom} setRange={setZoom} live={liveUrl ? live : null}
           logRom={liveUrl ? null : feed.data.rom?.dme} />}
       {t==='charts'   && <ChartsTab chartData={feed.chartData} expect={feed.data.expect}
-          onSeek={seekTo} range={zoom} setRange={setZoom} />}
+          onSeek={seekTo} range={zoom} setRange={setZoom} noKlr={noKlr} />}
       {t==='rpm_charts' && <ChartsTab chartData={feed.chartData} expect={feed.data.expect}
-          xRpm range={rpmZoom} setRange={setRpmZoom} />}
+          xRpm range={rpmZoom} setRange={setRpmZoom} noKlr={noKlr} />}
       {t==='timeline' && <TimelineTab chartData={feed.chartData} dmeSnapshots={feed.data.snapshots}
           dmePhases={feed.data.phases} klrData={feed.klrData} onSeek={seekTo} noKlr={noKlr}
           range={zoom} setRange={setZoom}
@@ -1895,7 +1895,7 @@ function LiveTabWindow({ entry, title, klr, snapshots, phases = NO_ROWS, renderT
 // ─────────────────────────────────────────────────────────────────
 //  OVERVIEW TAB
 // ─────────────────────────────────────────────────────────────────
-function OverviewTab({ snap, iram, isLive, p3, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
+function OverviewTab({ snap, iram, isLive, noKlr, p3, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
   const f20=iram[0x20]??0, f21=iram[0x21]??0, f22=iram[0x22]??0, f23=iram[0x23]??0,
         f24=iram[0x24]??0, f25=iram[0x25]??0;
 
@@ -2020,8 +2020,9 @@ function OverviewTab({ snap, iram, isLive, p3, fuelMsV, fuelNext, load16, wu16, 
                tip:'Idle control valve PWM duty: the share of each period that P1.4 (IDLE_SPD) is high. ' +
                    'From the timer 1 reloads in RAM: 41h:40h (P1.4 high phase) and 45h:44h (low phase), 2 us per count.' };
     })(),
-    // Live: on the main page's LIVE STATS tiles instead
-    ...(isLive ? [] : [(() => {
+    // Live: on the main page's LIVE STATS tiles instead; the NA: no
+    // overboost cut (58h and 21h.0/.1 mean something else there)
+    ...(isLive || noKlr ? [] : [(() => {
       // 21h.0: the ~3 s pre-timer is running; 21h.1: overload confirmed, ~60 s lockout
       const f = iram[0x21] ?? 0, pre = f & 1, lock = (f >> 1) & 1;
       return { lbl:'OVERLOAD TIMER (58h)', val:h2(iram[0x58]),
@@ -2824,10 +2825,11 @@ const ExpectKey = () => (
 // Memoized: live mode re-renders the page on every sim tick, and the charts
 // only need redrawing when their data changes (the cursor is a CursorLine)
 // range/setRange: the zoom shared with the other chart tabs; onSeek: a click
-const ChartsTab = memo(function ChartsTab({ chartData, expect, onSeek, range, setRange, xRpm = false }) {
+const ChartsTab = memo(function ChartsTab({ chartData, expect, onSeek, range, setRange, xRpm = false, noKlr = false }) {
   // xRpm: DME RPM CHARTS — the same charts against engine speed (no RPM chart)
   const X = xRpm ? 'rpm' : 't';
-  const charts = xRpm ? DME_RPM_CHARTS : DME_CHARTS;
+  // (the NA: no overboost timer)
+  const charts = (xRpm ? DME_RPM_CHARTS : DME_CHARTS).filter(c => !noKlr || c.k !== 'ovlTimer');
   const rows = useMemo(() => xRpm ? byRpm(chartData) : chartData, [chartData, xRpm]);
   const lo = rows[0]?.[X] ?? 0, hi = rows[rows.length - 1]?.[X] ?? 0;
   const full = useMemo(() => [lo, hi], [lo, hi]);

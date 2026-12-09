@@ -582,9 +582,10 @@ const MetricChart = memo(function MetricChart({ m, series, t0, t1, range, zoom }
   );
 });
 
-// The 944 NA: no KLR, so no boost or KLR spark; its spark is the DME's
+// The 944 NA: no KLR, so no boost or KLR spark, and no overboost timer
+// (58h, 21h.0/.1 mean something else there); its spark is the DME's
 // own pin 1 (P1.1, the coil's final stage), whose low time is the dwell
-const NA_METRICS = METRICS.filter(m => m.k !== 'boost' && m.k !== 'klrIgn')
+const NA_METRICS = METRICS.filter(m => m.k !== 'boost' && m.k !== 'klrIgn' && m.k !== 'ovl')
   .map(m => m.k === 'dmeIgn' ? { ...m, label: 'SPARK DWELL (PIN 1)' } : m);
 
 function EngineRow({ series, noKlr }) {
