@@ -629,6 +629,19 @@ function klrLogParser(max = {}) {
           });
         }
 
+      // ── NA: [SPARK] the 944 NA's sparks (no KLR) ────────────
+      // <ms>,<A|B>,<btdc>,<dwell_us>,<dme31><dme57>: the DME's own spark on
+      // pin 1 (P1.1, the coil's final stage), no retard; dwell_us its low time
+      } else if (t.startsWith('NA: [SPARK]')) {
+        const f = t.slice('NA: [SPARK]'.length).trim().split(',');
+        const tm = parseInt(f[0]);
+        if (isNaN(tm) || f.length < 5) continue;
+        const hex = i => { const v = parseInt(f[4].slice(i * 2, i * 2 + 2), 16); return isNaN(v) ? null : v; };
+        sparks.push({
+          t: tm, side: f[1], dme_btdc: +f[2], klr_btdc: +f[2], retard: 0, delay_us: null, dwell_us: +f[3],
+          dme31: hex(0), dme57: hex(1), klr73: null, klr3F: null, na: true,
+        });
+
       // ── KLR: [PHASE] timing event ───────────────────────────
       } else if (t.startsWith('KLR: [PHASE]')) {
         const body = t.slice('KLR: [PHASE]'.length).trim();
@@ -1464,7 +1477,7 @@ export default function DMEDashboard() {
       {t==='rpm_charts' && <ChartsTab chartData={feed.chartData} expect={feed.data.expect}
           xRpm range={rpmZoom} setRange={setRpmZoom} />}
       {t==='timeline' && <TimelineTab chartData={feed.chartData} dmeSnapshots={feed.data.snapshots}
-          dmePhases={feed.data.phases} klrData={feed.klrData} onSeek={seekTo}
+          dmePhases={feed.data.phases} klrData={feed.klrData} onSeek={seekTo} noKlr={noKlr}
           range={zoom} setRange={setZoom}
           lookups={feed.data.lookups} lookupsVer={feed.data.lookupsVer}
           klrLookups={feed.data.klrLookups} klrLookupsVer={feed.data.klrLookupsVer} />}

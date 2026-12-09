@@ -106,8 +106,8 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
         <button style={btn(running)} onClick={() => send('run')} disabled={running}>▶ RUN</button>
         <button style={btn(false, C.red)} onClick={restart} title="Kill the sim and start again at t=0">↺ RESTART</button>
         <button style={btn(!running, C.amber)} onClick={() => send('pause')} disabled={!running}>⏸ PAUSE</button>
-        <span style={{color:'#779977',fontSize:'9px'}} title="Step, RUN TO and breakpoints are in the DME CODE and KLR CODE windows">
-          step / breakpoints: open DME CODE or KLR CODE ↗</span>
+        <span style={{color:'#779977',fontSize:'9px'}} title={`Step, RUN TO and breakpoints are in the DME CODE${live.variant === 'na' ? '' : ' and KLR CODE'} window${live.variant === 'na' ? '' : 's'}`}>
+          step / breakpoints: open DME CODE{live.variant === 'na' ? '' : ' or KLR CODE'} ↗</span>
         <ResolutionBox interval={live.interval} connected={connected} send={send} />
         <CaptureBox capture={live.capture} enabled={connected && !running} onResult={setCapRes} goRef={captureRef}
                     armed={live.captureArmed} disarm={live.disarmCapture} />
@@ -125,7 +125,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
 
       {/* Sim inputs | live engine stats */}
       <div className="live-cols">
-        <InputsPanel inputs={inputs} send={send} />
+        <InputsPanel inputs={inputs} send={send} noKlr={live.variant === 'na'} />
         <div style={{display:'flex',flexDirection:'column',gap:'8px',minWidth:0}}>
           {live.warnings.length > 0 && newWarns && (
             <div style={{...panel,borderColor:C.red,fontSize:'10px',maxHeight:'90px',overflowY:'auto',textAlign:'left'}}>
@@ -146,7 +146,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
               })}
             </div>
           )}
-          <EngineRow series={series} />
+          <EngineRow series={series} noKlr={live.variant === 'na'} />
         </div>
       </div>
 
@@ -582,7 +582,13 @@ const MetricChart = memo(function MetricChart({ m, series, t0, t1, range, zoom }
   );
 });
 
-function EngineRow({ series }) {
+// The 944 NA: no KLR, so no boost or KLR spark; its spark is the DME's
+// own pin 1 (P1.1, the coil's final stage), whose low time is the dwell
+const NA_METRICS = METRICS.filter(m => m.k !== 'boost' && m.k !== 'klrIgn')
+  .map(m => m.k === 'dmeIgn' ? { ...m, label: 'SPARK DWELL (PIN 1)' } : m);
+
+function EngineRow({ series, noKlr }) {
+  const METRICS_ = noKlr ? NA_METRICS : METRICS;
   const [charts, setCharts] = useState(true);
   // Zoomed, the charts hold that window while the run goes on
   const [range, setRange] = useState(null);
@@ -593,7 +599,7 @@ function EngineRow({ series }) {
   // Each metric's min / max over the run (as the log's overview tiles show)
   const minmax = useMemo(() => {
     const out = {};
-    for (const m of METRICS) {
+    for (const m of METRICS_) {
       let lo = Infinity, hi = -Infinity;
       for (const p of series) {
         const v = p[m.k];
@@ -604,7 +610,7 @@ function EngineRow({ series }) {
       out[m.k] = lo === Infinity ? null : [lo, hi];
     }
     return out;
-  }, [series]);
+  }, [series, METRICS_]);
   return (
     <div style={{...panel,display:'flex',flexDirection:'column',gap:'6px'}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:'8px'}}>
@@ -617,14 +623,14 @@ function EngineRow({ series }) {
         </span>
       </div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(150px,1fr))',gap:'6px'}}>
-        {METRICS.map(m => <StatTile key={m.k} m={m} last={last} mm={minmax[m.k]} />)}
+        {METRICS_.map(m => <StatTile key={m.k} m={m} last={last} mm={minmax[m.k]} />)}
       </div>
       {charts && series.length > 1 && (
         <ZoomBar zoom={zoom} range={range} full={full} btn={btn(false)} color={C.textBright} dim='#779977' />
       )}
       {charts && series.length > 1 && (
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(300px,1fr))',gap:'6px'}}>
-          {METRICS.map(m => (
+          {METRICS_.map(m => (
             <MetricChart key={m.k} m={m} series={series} t0={t0} t1={t1} range={range} zoom={zoom} />
           ))}
         </div>
@@ -634,7 +640,8 @@ function EngineRow({ series }) {
 }
 
 // ── Inputs ──────────────────────────────────────────────────────
-function InputsPanel({ inputs, send }) {
+// noKlr: the 944 NA, no KLR and no turbo: no boost (MAP) input
+function InputsPanel({ inputs, send, noKlr }) {
   const [draft, setDraft] = useState({});
   // a regression-test run reports its inputs as 'script' (or the value now)
   const scripted = Object.values(inputs).includes('script');
@@ -647,7 +654,7 @@ function InputsPanel({ inputs, send }) {
       <div style={title}>SIM INPUTS</div>
       {scripted && <div style={{color:'#cc88ff',fontSize:'9px',marginBottom:'6px'}}>
         regression test: its script drives these, so they show what the engine reads now and can't be changed</div>}
-      {INPUTS.map(d => {
+      {INPUTS.filter(d => !noKlr || d.k !== 'boost').map(d => {
         if (d.region) return <RegionRow key="region" inputs={inputs} send={send} scripted={scripted} />;
         const cur = inputs[d.k];
         const isAuto = cur === 'auto';
@@ -705,7 +712,7 @@ function InputsPanel({ inputs, send }) {
           </div>
         );
       })}
-      <KnockRow inputs={inputs} send={send} scripted={scripted} />
+      {!noKlr && <KnockRow inputs={inputs} send={send} scripted={scripted} />}
     </div>
   );
 }
