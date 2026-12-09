@@ -1403,8 +1403,8 @@ export default function DMEDashboard() {
 
   // The chart tabs redraw every chart on each update, so a live run feeds
   // them at most every LIVE_CHART_MS (cursor included while FOLLOW moves it)
-  const feedNow = useMemo(() => ({ chartData, data, klrData, t: snap.t, klrT: klrData.phases?.[klrIdx]?.t }),
-                          [chartData, data, klrData, snap.t, klrIdx]);
+  const feedNow = useMemo(() => ({ chartData, data, klrData, liveSer, t: snap.t, klrT: klrData.phases?.[klrIdx]?.t }),
+                          [chartData, data, klrData, liveSer, snap.t, klrIdx]);
   const throttled = useThrottled(feedNow, liveUrl ? LIVE_CHART_MS : 0);
   // ...except the first rows after switching to a chart tab
   const feed = throttled.chartData === NO_ROWS ? feedNow : throttled;
@@ -1490,7 +1490,8 @@ export default function DMEDashboard() {
           dmePhases={feed.data.phases} klrData={feed.klrData} onSeek={seekTo} noKlr={noKlr}
           range={zoom} setRange={setZoom}
           lookups={feed.data.lookups} lookupsVer={feed.data.lookupsVer}
-          klrLookups={feed.data.klrLookups} klrLookupsVer={feed.data.klrLookupsVer} />}
+          klrLookups={feed.data.klrLookups} klrLookupsVer={feed.data.klrLookupsVer}
+          injSeries={liveUrl ? feed.liveSer : null} />}
       {t==='maps' && <MapsTab lookups={feed.data.lookups} ver={feed.data.lookupsVer} onSeek={seekTo}
           range={zoom} setRange={setZoom} bridge={liveUrl ?? DEFAULT_LIVE_URL}
           logRom={liveUrl ? null : (feed.data.rom?.dme ?? false)} />}
