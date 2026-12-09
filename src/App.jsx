@@ -172,6 +172,16 @@ const PORT_DEFS = {
   ],
 };
 
+// The 944 NA (no KLR): P1.1 drives the coil's final stage itself (pin 1),
+// and P1.5 (pin 31) is not connected
+const NA_PORT_DEFS = {
+  ...PORT_DEFS,
+  P1: PORT_DEFS.P1.map(b =>
+    b.bit === 5 ? {bit:5, name:'NC (pin 31)', dir:'OUT', desc:'Not connected on the 944 NA: on the 951 this is the trigger to the KLR'}
+    : b.bit === 1 ? {bit:1, name:'SPARK/TACH', dir:'OUT', desc:'Ignition: drives the coil final stage (pin 1) directly: coil on while low, spark as it rises; also the tachometer'}
+    : b),
+};
+
 // ─────────────────────────────────────────────────────────────────
 //  KLR 8048 PORT DEFINITIONS
 // ─────────────────────────────────────────────────────────────────
@@ -1464,7 +1474,7 @@ export default function DMEDashboard() {
     {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} noKlr={noKlr} p3={ports?.p3}
       fuelMsV={fuelMsV} fuelNext={fuelNext} load16={load16} wu16={wu16} lmbd16={lmbd16}
       minmax={minmax} clEverActive={clEverActive} />}
-    {t==='ports'    && <PortsTab ports={ports}
+    {t==='ports'    && <PortsTab ports={ports} noKlr={noKlr}
         logHasPorts={data.snapshots.some(s=>s.p1!==undefined)}
         logLoaded={data.snapshots.length>0} />}
     {t==='iram'     && <IRAMTab iram={{...iram, ...(snap._prevAfm!=null?{0x10:snap._prevAfm}:{}), ...(snap._prevTps!=null?{0x16:snap._prevTps}:{})}} tooltip={tooltip} setTooltip={setTooltip} edit={memEdit} />}
@@ -2299,7 +2309,7 @@ function PortPinTooltip({ tip }) {
   );
 }
 
-function PortsTab({ ports, logHasPorts, logLoaded }) {
+function PortsTab({ ports, logHasPorts, logLoaded, noKlr }) {
   const [pinTip, setPinTip] = useState(null);
   const portVals = { P1: ports?.p1, P2: ports?.p2, P3: ports?.p3 };
   const portDescs = {
@@ -2318,7 +2328,7 @@ function PortsTab({ ports, logHasPorts, logLoaded }) {
         </div>
       )}
       <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'10px',alignItems:'start'}}>
-        {Object.entries(PORT_DEFS).map(([pName,bits])=>{
+        {Object.entries(noKlr ? NA_PORT_DEFS : PORT_DEFS).map(([pName,bits])=>{
           const portByte = portVals[pName];
           const hasVal   = portByte !== undefined;
           return (
