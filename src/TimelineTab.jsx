@@ -220,9 +220,9 @@ function PickBar({ title, picks, setPicks, hasKlr, chip, inp, btn, lookups, klrL
     <span style={{display:'inline-flex',gap:'4px',alignItems:'center',marginLeft:'auto',textTransform:'none',letterSpacing:0}}>
       <select value={src} onChange={e => setSrc(e.target.value)} style={inp}>
         <option value="dme">DME iram</option>
-        <option value="klr" disabled={!hasKlr}>KLR ram</option>
+        {hasKlr && <option value="klr">KLR ram</option>}
         <option value="dmeMap">DME map / table</option>
-        <option value="klrMap" disabled={!hasKlr}>KLR map / table</option>
+        {hasKlr && <option value="klrMap">KLR map / table</option>}
       </select>
       {mapSrc ? <>
         <MemSearch key={src} src={mapSrc} value={addr} onChange={setAddr} search={search}
@@ -244,16 +244,23 @@ function PickBar({ title, picks, setPicks, hasKlr, chip, inp, btn, lookups, klrL
 // range/setRange: the zoom shared with the other chart tabs ([t0, t1] or null = whole log)
 // lookups / klrLookups: the DME's and KLR's map and table lookups (id -> [{ t, v, in }],
 // appended in place while live, so lookupsVer / klrLookupsVer key the memos)
+// noKlr: the 944 NA (no KLR): no KLR markers, panel or bytes; the
+// ignition chart shows the DME's own spark (pin 1) dwell from NA: [SPARK]
 const TimelineTab = memo(function TimelineTab({ chartData, dmeSnapshots, dmePhases, klrData, onSeek, range, setRange,
-                                               lookups, lookupsVer, klrLookups, klrLookupsVer }) {
+                                               lookups, lookupsVer, klrLookups, klrLookupsVer, noKlr }) {
   const [showDmeMk, setShowDmeMk] = useState(true);
   const [showKlrMk, setShowKlrMk] = useState(true);
   const [hidden, setHidden] = useState({});     // series key → true when hidden
-  const [picks, setPicksRaw] = useState(() => loadPicks());
-  const setPicks = p => { setPicksRaw(p); savePicks(p); };
+  // (the NA: the KLR picks stay saved for the 951, but aren't shown)
+  const noKlrPick = p => !noKlr || p.src !== 'klr';
+  const keepKlr = (all, p) => noKlr ? [...p, ...all.filter(x => x.src === 'klr')] : p;
+  const [picksAll, setPicksRaw] = useState(() => loadPicks());
+  const picks = useMemo(() => picksAll.filter(noKlrPick), [picksAll, noKlr]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const setPicks = p => { const n = keepKlr(picksAll, p); setPicksRaw(n); savePicks(n); };
   // MEMORY vs RPM: its own picks, plotted against engine speed
-  const [rpmPicks, setRpmPicksRaw] = useState(() => loadPicks(RPM_PICKS_KEY, DEFAULT_RPM_PICKS));
-  const setRpmPicks = p => { setRpmPicksRaw(p); savePicks(p, RPM_PICKS_KEY); };
+  const [rpmPicksAll, setRpmPicksRaw] = useState(() => loadPicks(RPM_PICKS_KEY, DEFAULT_RPM_PICKS));
+  const rpmPicks = useMemo(() => rpmPicksAll.filter(noKlrPick), [rpmPicksAll, noKlr]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const setRpmPicks = p => { const n = keepKlr(rpmPicksAll, p); setRpmPicksRaw(n); savePicks(n, RPM_PICKS_KEY); };
   const [rpmRange, setRpmRange] = useState(null);   // MEMORY vs RPM zoom: [rpm0, rpm1] or null
 
   // ── One row per timestamp, DME and KLR DS snapshots merged ────
@@ -322,20 +329,24 @@ const TimelineTab = memo(function TimelineTab({ chartData, dmeSnapshots, dmePhas
   const markers = useMemo(() => {
     const out = [];
     if (showDmeMk) for (const p of dmePhases) out.push({ t: p.t, msg: p.msg, col: '#ffaa00' });
-    if (showKlrMk) for (const p of klrData.phases ?? [])
+    if (showKlrMk && !noKlr) for (const p of klrData.phases ?? [])
       if (p.cat === 'klr' && !KLR_NOISY_PHASE.test(p.msg)) out.push({ t: p.t, msg: p.msg, col: C.blue });
     return out.filter(m => m.t >= t0 && m.t <= t1);
-  }, [dmePhases, klrData.phases, showDmeMk, showKlrMk, t0, t1]);
+  }, [dmePhases, klrData.phases, showDmeMk, showKlrMk, noKlr, t0, t1]);
   const shownMarkers = markers.slice(0, MAX_MARKERS);
 
   // IGN_OUT pulses from KLR [PHASE] deasserted lines (carry pulse_width).
   // Strided when zoomed out so thousands of points don't stall the SVG.
+  // The NA: the coil dwell of each spark (NA: [SPARK] dwell_us, pin 1 low)
   const ignPts = useMemo(() => {
-    const all = (klrData.phases ?? []).filter(p =>
-      p.cat === 'klr' && p.deasserted && p.pulse_ms != null && p.t >= t0 && p.t <= t1);
+    const all = noKlr
+      ? (klrData.sparks ?? []).filter(s => s.na && s.dwell_us != null && s.t >= t0 && s.t <= t1)
+          .map(s => ({ t: s.t, pulse_ms: s.dwell_us / 1000 }))
+      : (klrData.phases ?? []).filter(p =>
+          p.cat === 'klr' && p.deasserted && p.pulse_ms != null && p.t >= t0 && p.t <= t1);
     const step = Math.max(1, Math.ceil(all.length / MAX_IGN_POINTS));
     return { total: all.length, pts: all.filter((_, i) => i % step === 0).map(p => ({ t: p.t, ignPulse: +p.pulse_ms.toFixed(3) })) };
-  }, [klrData.phases, t0, t1]);
+  }, [noKlr, klrData.phases, klrData.sparks, t0, t1]);
 
   // ── MEMORY vs RPM ─────────────────────────────────────────────
   // Engine speed at any time from the DME's rpm (as the KLR RPM MAPS tab
@@ -382,7 +393,7 @@ const TimelineTab = memo(function TimelineTab({ chartData, dmeSnapshots, dmePhas
     </div>
   );
 
-  const hasKlr = (klrData.snapshots?.length ?? 0) > 0;
+  const hasKlr = !noKlr && (klrData.snapshots?.length ?? 0) > 0;
   const hasBits = picks.some(p => p.bit != null);
   const ax = {fill:C.textDim,fontSize:10,fontFamily:"'Share Tech Mono',monospace"};
   const panel = {background:C.panelBg,border:`1px solid ${C.border}`,borderRadius:'2px',padding:'8px 10px',marginBottom:'8px'};
@@ -437,9 +448,9 @@ const TimelineTab = memo(function TimelineTab({ chartData, dmeSnapshots, dmePhas
         <label style={{color:'#ffaa00',fontSize:'10px',cursor:'pointer'}}>
           <input type="checkbox" checked={showDmeMk} onChange={e => setShowDmeMk(e.target.checked)} /> DME PHASE
         </label>
-        <label style={{color:C.blue,fontSize:'10px',cursor:'pointer'}}>
+        {!noKlr && <label style={{color:C.blue,fontSize:'10px',cursor:'pointer'}}>
           <input type="checkbox" checked={showKlrMk} onChange={e => setShowKlrMk(e.target.checked)} /> KLR PHASE
-        </label>
+        </label>}
         {markers.length > MAX_MARKERS &&
           <span style={{color:'#ffaa00',fontSize:'9px'}}>showing first {MAX_MARKERS} of {markers.length} markers — zoom in for the rest</span>}
         <span style={{color:C.textDim,fontSize:'9px',marginLeft:'auto'}}>drag to zoom · ctrl+wheel zoom · shift+wheel pan · double-click reset · click to move scrubber</span>
@@ -460,12 +471,12 @@ const TimelineTab = memo(function TimelineTab({ chartData, dmeSnapshots, dmePhas
         <div style={title}>IGNITION
           {chip("timingAdv", "advance 31h+57h (°BTDC)", "#ff4444")}
           {chip("dwell", "dwell 2Fh (ms)", "#ff8844")}
-          {chip("ignPulse", `KLR IGN_OUT pulse (ms)${ignPts.total > ignPts.pts.length ? ` · 1 in ${Math.ceil(ignPts.total / ignPts.pts.length)}` : ''}`, "#ffcc44")}
+          {chip("ignPulse", `${noKlr ? 'spark dwell, pin 1' : 'KLR IGN_OUT pulse'} (ms)${ignPts.total > ignPts.pts.length ? ` · 1 in ${Math.ceil(ignPts.total / ignPts.pts.length)}` : ''}`, "#ffcc44")}
         </div>
         {chart(shown.ign, 150, [
           line('timingAdv', '#ff4444'),
           line('dwell', '#ff8844', 'r'),
-          !hidden.ignPulse && <Scatter key="ign" yAxisId="r" data={ignPts.pts} dataKey="ignPulse" name={seriesLabel('ignPulse')}
+          !hidden.ignPulse && <Scatter key="ign" yAxisId="r" data={ignPts.pts} dataKey="ignPulse" name={noKlr ? 'spark dwell ms (pin 1)' : seriesLabel('ignPulse')}
                                        fill="#ffcc44" shape={<IgnTick />} isAnimationActive={false} />,
         ],
           <YAxis yAxisId="l" tick={ax} stroke={C.textDim} domain={[0, 'auto']} width={44} />,
@@ -548,7 +559,7 @@ const TimelineTab = memo(function TimelineTab({ chartData, dmeSnapshots, dmePhas
         <div style={{display:'flex',gap:'12px',alignItems:'center',flexWrap:'wrap',marginBottom:'2px'}}>
           <ZoomBar zoom={rpmZoom} range={rpmRange} full={rpmFull} btn={btn} color={C.textBright} dim={C.textDim} unit="rpm" />
           <span style={{color:C.textDim,fontSize:'8px'}}>
-            One dot per snapshot in {range ? 'the zoomed time span' : 'the whole log'}. KLR bytes are placed at the DME's engine speed at the same time.
+            One dot per snapshot in {range ? 'the zoomed time span' : 'the whole log'}.{hasKlr ? " KLR bytes are placed at the DME's engine speed at the same time." : ''}
           </span>
         </div>
         {rpmPicks.length > 0 && (rpmShown.length ? (
