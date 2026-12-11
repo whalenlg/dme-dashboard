@@ -135,8 +135,9 @@ export default function RunAllPanel({ url, state, onClose }) {
   const lite = mode === 'lite';
   // the 944 NA bridge (bridge.mjs --variant na): no KLR, so no KLR image,
   // no DME + KLR pairs, and its logs in tmp/dme_na/<DME image>
-  const na = info?.variant === 'na';
-  const vdir = na ? 'dme_na' : 'dme_klr';
+  // (the E30 bridge, --variant e30, goes by the same rules: tmp/dme_e30)
+  const na = info?.variant === 'na' || info?.variant === 'e30';
+  const vdir = info?.variant === 'e30' ? 'dme_e30' : na ? 'dme_na' : 'dme_klr';
   const run = info?.run;
   const groups = useMemo(() => info?.groups ?? [], [info?.groups]);
   const allTests = useMemo(() => groups.flatMap(g => g.tests), [groups]);
@@ -519,7 +520,7 @@ export default function RunAllPanel({ url, state, onClose }) {
                    margin:'2vh 0',height:'fit-content',textAlign:'left',color:C.text}}>
         {/* ── Title ── */}
         <div style={{display:'flex',alignItems:'baseline',gap:'12px',borderBottom:'1px solid #0d4a0d',paddingBottom:'10px',marginBottom:'12px'}}>
-          <div style={{color:C.textBright,fontSize:'13px',fontFamily:"'Orbitron',monospace",letterSpacing:'0.08em'}}>▶ {na ? '944 NA' : '951'} RUN REGRESSIONS</div>
+          <div style={{color:C.textBright,fontSize:'13px',fontFamily:"'Orbitron',monospace",letterSpacing:'0.08em'}}>▶ {info?.variant === 'e30' ? 'E30' : na ? '944 NA' : '951'} RUN REGRESSIONS</div>
           {mode && <span style={{color:'#66ddaa',fontSize:'10px'}}>
             {lite ? 'lite package · run_tests.py' : 'developer install · dme_klr/run_all.sh'} · {url}
           </span>}

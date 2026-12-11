@@ -1064,9 +1064,10 @@ export default function DMEDashboard() {
     });
   }, []);
   const live = useLiveSim(liveUrl, handleLiveLines);
-  // The 944 NA (a DME without a KLR: the bridge's --variant na, or a log
+  // The 944 NA or the E30 (a DME without a KLR: the bridge's --variant na or e30, or a log
   // with NA: lines and no KLR: ones): the KLR tabs have nothing to show
-  const noKlr = liveUrl ? live.variant === 'na' : naLog;
+  const noKlr = liveUrl ? live.noKlr : naLog;
+  const e30 = !!liveUrl && live.variant === 'e30';   // the E30 bridge: the 944 NA's layout, its own title
   const nextSer = useMemo(() => liveUrl ? liveSeries(data.snapshots, klrData.snapshots, live.ign) : [],
                           [liveUrl, data.snapshots, klrData.snapshots, live.ign]);
   // Pulses arrive with nearly every batch but only those before the newest
@@ -1630,9 +1631,10 @@ export default function DMEDashboard() {
       {/* ── HEADER ─────────────────────────────────────────── */}
       <div style={S.hdr}>
         <div>
-          <div style={S.title}>▶ {noKlr ? 'PORSCHE 944 NA DME' : 'PORSCHE 951 DME AND KLR'} — SIMULATION DEBUG CONSOLE
+          <div style={S.title}>▶ {e30 ? 'BMW E30 325i DME' : noKlr ? 'PORSCHE 944 NA DME' : 'PORSCHE 951 DME AND KLR'} — SIMULATION DEBUG CONSOLE
             <span style={S.version} title={version.tip}>{version.label}</span></div>
-          <div style={S.sub}>{noKlr ? 'BOSCH MOTRONIC · INTEL 8051 · PORSCHE 944 NA (NO KLR)'
+          <div style={S.sub}>{e30 ? 'BOSCH MOTRONIC · INTEL 8051 · BMW E30 325i M20 (NO KLR)'
+                            : noKlr ? 'BOSCH MOTRONIC · INTEL 8051 · PORSCHE 944 NA (NO KLR)'
                                     : 'BOSCH MOTRONIC · INTEL 8051 + 8048 · PORSCHE 944 TURBO'}</div>
           {logFileName && (
             <div style={{color:'#66ddaa',fontSize:'10px',marginTop:'3px',
