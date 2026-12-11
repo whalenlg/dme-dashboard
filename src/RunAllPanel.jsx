@@ -600,7 +600,7 @@ export default function RunAllPanel({ url, state, onClose }) {
                     </select>
                   </label>
                 ))}
-                <span style={{color:C.textDim,fontSize:'10px'}}>{na ? 'as DME_ROM_FILE (the 944 NA: no KLR)' : 'as DME_ROM_FILE / KLR_ROM_FILE'}; the CPU regressions keep their own images.
+                <span style={{color:C.textDim,fontSize:'10px'}}>{na ? `as DME_ROM_FILE (the ${info?.variant === 'e30' ? 'E30' : info?.variant === '911' ? '911' : '944 NA'}'s images: no KLR)` : 'as DME_ROM_FILE / KLR_ROM_FILE'}; the CPU regressions keep their own images.
                   The tests' logs go in this {na ? 'image' : 'pair'}'s folder, <code style={{color:C.text,background:'transparent',fontSize:'10px',padding:0}}>tmp/{vdir}/{pickFolder}</code></span>
               </div>}
             </div>}

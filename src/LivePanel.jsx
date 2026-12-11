@@ -421,7 +421,7 @@ function RomRow({ url, noKlr, setupsVer, roms, asmSrc, paused, loadRom, comparin
       {/* the SETUP line first, then the images in each EPROM (the 944 NA
           has no KLR: its DME image only, and its own setups, a DME image each) */}
       <span style={{display:'inline-flex',gap:'6px',alignItems:'center'}}
-            title={noKlr ? 'A setup is a named 944 NA DME image (this bridge lists only the 944 NA setups)'
+            title={noKlr ? 'A setup is a named DME image (no KLR); this bridge lists only its own car\'s setups and images (the 911\'s on a 911 bridge)'
               : 'A setup is a named DME + KLR pair. Save one from the list of edits (click a red (modified) image name) after SAVE AS'}>
         <span style={{color:C.textDim}}>SETUP</span>
         <select value={setupSel} onFocus={loadSetups} style={{...inp,maxWidth:'220px'}}
