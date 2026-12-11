@@ -106,8 +106,8 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
         <button style={btn(running)} onClick={() => send('run')} disabled={running}>▶ RUN</button>
         <button style={btn(false, C.red)} onClick={restart} title="Kill the sim and start again at t=0">↺ RESTART</button>
         <button style={btn(!running, C.amber)} onClick={() => send('pause')} disabled={!running}>⏸ PAUSE</button>
-        <span style={{color:'#779977',fontSize:'9px'}} title={`Step, RUN TO and breakpoints are in the DME CODE${live.variant === 'na' ? '' : ' and KLR CODE'} window${live.variant === 'na' ? '' : 's'}`}>
-          step / breakpoints: open DME CODE{live.variant === 'na' ? '' : ' or KLR CODE'} ↗</span>
+        <span style={{color:'#779977',fontSize:'9px'}} title={`Step, RUN TO and breakpoints are in the DME CODE${live.noKlr ? '' : ' and KLR CODE'} window${live.noKlr ? '' : 's'}`}>
+          step / breakpoints: open DME CODE{live.noKlr ? '' : ' or KLR CODE'} ↗</span>
         <ResolutionBox interval={live.interval} connected={connected} send={send} />
         <CaptureBox capture={live.capture} enabled={connected && !running} onResult={setCapRes} goRef={captureRef}
                     armed={live.captureArmed} disarm={live.disarmCapture} />
@@ -116,7 +116,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
       {live.historyFull && connected && !running &&
         <HistoryFull full={live.historyFull} capture={() => captureRef.current?.()} send={send} />}
       {capRes && <CaptureResult res={capRes} onClose={() => setCapRes(null)} />}
-      <RomRow url={url} noKlr={live.variant === 'na'} setupsVer={live.setupsVer} roms={roms} asmSrc={asmSrc} paused={connected && sim.state === 'paused'} loadRom={loadRom}
+      <RomRow url={url} noKlr={live.noKlr} setupsVer={live.setupsVer} roms={roms} asmSrc={asmSrc} paused={connected && sim.state === 'paused'} loadRom={loadRom}
               comparing={comparing} toggleCompare={toggleCompare} />
       <SnapshotPanel live={live} running={running} url={url} />
       {error && <div style={{...panel,color:C.red,fontSize:'11px'}}>
@@ -125,7 +125,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
 
       {/* Sim inputs | live engine stats */}
       <div className="live-cols">
-        <InputsPanel inputs={inputs} send={send} noKlr={live.variant === 'na'} />
+        <InputsPanel inputs={inputs} send={send} noKlr={live.noKlr} />
         <div style={{display:'flex',flexDirection:'column',gap:'8px',minWidth:0}}>
           {live.warnings.length > 0 && newWarns && (
             <div style={{...panel,borderColor:C.red,fontSize:'10px',maxHeight:'90px',overflowY:'auto',textAlign:'left'}}>
@@ -146,7 +146,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
               })}
             </div>
           )}
-          <EngineRow series={series} noKlr={live.variant === 'na'} />
+          <EngineRow series={series} noKlr={live.noKlr} />
         </div>
       </div>
 
