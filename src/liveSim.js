@@ -159,7 +159,7 @@ export function useLiveSim(url, onLogLines) {
   const [warnings, setWarnings] = useState([]);   // "DME: [WARN] ..." lines, newest last
   const [ign, setIgn]       = useState({ dme: [], klr: [], inj: [] });   // [{t: ms, w: pulse ms}]
   const [roms, setRoms]     = useState({ dme: null, klr: null });   // path of the image in each EPROM
-  const [variant, setVariant] = useState('951');   // SIM: [VARIANT]: '951' (DME + KLR), 'na' (944 NA) or 'e30' (BMW E30 325i), the last two without a KLR
+  const [variant, setVariant] = useState('951');   // SIM: [VARIANT]: '951' (DME + KLR), 'na' (944 NA), 'e30' (BMW E30 325i) or '911' (911 Carrera 3.2), the last three without a KLR
   const [asmSrc, setAsmSrc] = useState({ dme: null, klr: null });   // {workbook, match, patched: bytes edited, saved: kept as} each listing came from
   const [snapshots, setSnapshots] = useState([]);   // bridge's list, newest first
   const [snapCfg, setSnapCfg] = useState({ auto: true, brk: false, taken: 0, max: 25 });
@@ -309,7 +309,7 @@ export function useLiveSim(url, onLogLines) {
       } else if (kind === 'VARIANT') {
         // 'e30' (BMW E30 325i, bridge.mjs --variant e30) has no KLR either
         const v = rest.trim();
-        setVariant(v === 'na' || v === 'e30' ? v : '951');
+        setVariant(v === 'na' || v === 'e30' || v === '911' ? v : '951');
       } else if (kind === 'ROM') {
         const [, cpu, path] = rest.match(/^(dme|klr) (.*)$/) ?? [];
         if (cpu) setRoms(r => ({ ...r, [cpu]: path }));
@@ -501,7 +501,7 @@ export function useLiveSim(url, onLogLines) {
     if (r) setError(null);
   }, [snapCall]);
 
-  const noKlr = variant !== '951';   // the 944 NA and the E30: a DME without a KLR
+  const noKlr = variant !== '951';   // the 944 NA, the E30 and the 911: a DME without a KLR
   return { connected, sim, inputs, bps, bpConds, watches, writes, writers, prof, trace, error, asm, asmSrc, regs, dmeRegsHist, traceCtx, ign, warnings, historyFull, captureArmed, captureResult, disarmCapture, roms, variant, noKlr, send, restart, capture, loadRom, patchRom, revertRom, setupsVer,
            snapshots, snapCfg, interval, loadedSnap, snapBusy, loadSnapshot, addTestSnapshot, deleteSnapshot, deleteSnapshots, downloadSnapshot, uploadSnapshot, snapshotDetail };
 }
