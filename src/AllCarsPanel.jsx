@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
-import { useRunAll } from "./runAll.js";
+import { useRunAll, useRegressHosts } from "./runAll.js";
+import RegressHosts from "./RegressHosts.jsx";
 import { CARS, defaultCarUrl, loadPrefs, savePrefs, FINAL } from "./allCars.js";
 
 // ─────────────────────────────────────────────────────────────────
@@ -231,6 +232,10 @@ export default function AllCarsPanel({ queue, onOpenCar, onBack, onClose }) {
   const report = (id, r) => setCars(c => (JSON.stringify(c[id]) === JSON.stringify(r) ? c : { ...c, [id]: r }));
   const [msg, setMsg] = useState(null);
 
+  // the hosts list, from the first car whose bridge is up (they all read the same file)
+  const hostsCar = CARS.find(c => cars[c.id]?.ready);
+  const hostsUrl = hostsCar ? cars[hostsCar.id].url : null;
+  const hostState = useRegressHosts(hostsUrl, !!hostsUrl);
   const active = queue.active;
   const locked = false;   // the picks only shape the next RUN; a queued run keeps what it was given
   const sims = [opts.vl && 'verilator', opts.iv && 'iverilog'].filter(Boolean);
@@ -285,10 +290,17 @@ export default function AllCarsPanel({ queue, onOpenCar, onBack, onClose }) {
               <input type="checkbox" checked={opts.pull} onChange={e => setOpts({ pull: e.target.checked })} />git pull first</label>
             <label style={lbl(false)} title="Step 5's iverilog/Verilator difference plots (off: --no-plot)">
               <input type="checkbox" checked={opts.plot} onChange={e => setOpts({ plot: e.target.checked })} />difference plots</label>
-            <label style={lbl(false)} title="Share each run with the regression hosts its bridge has (set on the car's own page)">
-              <input type="checkbox" checked={opts.useHosts} onChange={e => setOpts({ useHosts: e.target.checked })} />regression hosts</label>
           </div>
           {(!opts.vl || !opts.iv) && <div style={{color:C.amber,fontSize:'10px',marginTop:'5px'}}>One simulator only: step 5 compares against the other's older logs</div>}
+        </div>
+
+        {/* ── Regression hosts: one list on this machine, every car's bridge uses it ── */}
+        <div style={box}>
+          <div style={ttl}>Regression hosts (every car)
+            {hostsCar && <span style={{letterSpacing:0,textTransform:'none',color:C.grey}}>through the {hostsCar.name} bridge · one list for every car on this machine</span>}</div>
+          {hostsCar ? <RegressHosts url={hostsUrl} state={hostState} locked={false} useHosts={opts.useHosts}
+                                    setUseHosts={v => setOpts({ useHosts: v })} lite={!!cars[hostsCar.id]?.lite} />
+            : <div style={{color:C.grey,fontSize:'10px'}}>No car's bridge is running: start one to see and change the hosts.</div>}
         </div>
 
         {CARS.map(c => <CarBox key={c.id} car={c} prefs={prefs[c.id] ?? {}} setPrefs={p => setPrefs(c.id, p)} opts={opts} locked={locked}
