@@ -106,7 +106,8 @@ export function useAllCarsQueue() {
         if (Date.now() - (it.t0 ?? 0) > START_WAIT_MS) return patch(it.id, { state: 'failed', note: "the run didn't start on the bridge" });
         return;
       }
-      const base = { runId: run.id, pct: runPct(run), counts: runCounts(run), lostAt: null };
+      const base = { runId: run.id, pct: runPct(run), counts: runCounts(run), lostAt: null,
+                     threads: run.threads?.local ? { local: run.threads.local, maxLocal: run.threads.maxLocal ?? run.threads.local } : null };
       if (run.running) return patch(it.id, { ...base, state: 'running', note: run.pause ? `pause: ${run.pause}` : '' });
       if (run.resumable) {
         // paused on its own page: the queue stops here (RUN again carries on with the rest)
