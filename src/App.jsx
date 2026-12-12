@@ -13,6 +13,8 @@ import LivePanel from "./LivePanel.jsx";
 import MemEditor from "./MemEditor.jsx";
 import RunAllPanel from "./RunAllPanel.jsx";
 import { useRunAll } from "./runAll.js";
+import AllCarsPanel from "./AllCarsPanel.jsx";
+import { useAllCarsQueue } from "./allCars.js";
 import { Popout } from "./popout.jsx";
 import { usePopouts } from "./popouts.js";
 import { ATM_KPA, mapKpa, gaugePsi, boostParts, fmtBoost } from "./boost.js";
@@ -1119,9 +1121,17 @@ export default function DMEDashboard() {
   const simVersion = useSimVersion(liveUrl ?? DEFAULT_LIVE_URL);
   if (liveUrl && liveUrl !== runAllUrl) setRunAllUrl(liveUrl);
   const runAll = useRunAll(runAllUrl, showRunAll);
+  // ALL CARS: every car's regressions from one page (AllCarsPanel.jsx; ?allcars opens it),
+  // its queue held here so it moves on with the page closed; OPEN ▸ there shows one
+  // car's own RUN REGRESSIONS page (carPage: its bridge) on top of it
+  const [showAllCars, setShowAllCars] = useState(() => new URLSearchParams(window.location.search).has('allcars'));
+  const allCars = useAllCarsQueue();
+  const [carPage, setCarPage] = useState(null);
+  const carRunAll = useRunAll(carPage, !!carPage);
   const runAllRun = runAll.info?.run;
   const runAllLabel = runAllRun?.running
     ? `RUN REGRESSIONS ${(runAllRun.total_s ? Math.min(99.9, 100 * runAllRun.done_s / runAllRun.total_s) : 0).toFixed(0)}%`
+    : allCars.active ? `RUN REGRESSIONS · ALL CARS (${allCars.left} left)`
     : 'RUN REGRESSIONS ▸';
 
   // Playback engine
@@ -1796,7 +1806,12 @@ export default function DMEDashboard() {
 
       {/* RUN REGRESSIONS: after the LOAD LOG window so it opens on top of it
           (from the start page too); closing it returns to that window */}
-      {showRunAll && <RunAllPanel url={runAllUrl} state={runAll} onClose={()=>setShowRunAll(false)} />}
+      {showRunAll && <RunAllPanel url={runAllUrl} state={runAll} onClose={()=>setShowRunAll(false)}
+                                  onAllCars={()=>{ setShowRunAll(false); setShowAllCars(true); }} />}
+      {showAllCars && <AllCarsPanel queue={allCars} onOpenCar={setCarPage}
+                                    onBack={()=>{ setShowAllCars(false); setShowRunAll(true); }}
+                                    onClose={()=>setShowAllCars(false)} />}
+      {carPage && <RunAllPanel url={carPage} state={carRunAll} onClose={()=>setCarPage(null)} closeLabel="◂ ALL CARS" />}
       {/* COMPARE LOGS: on top of the LOAD LOG window; closing it returns there */}
       {showCompare && <CompareLogsPanel bridge={liveUrl ?? DEFAULT_LIVE_URL} onClose={()=>setShowCompare(false)}
                         onOpen={(...args)=>{ setShowCompare(false); loadLogUrl(...args); }} />}
