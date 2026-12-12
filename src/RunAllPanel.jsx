@@ -129,7 +129,7 @@ function Bar({ pct, color = C.textBright, height = 8, label, title }) {
   );
 }
 
-export default function RunAllPanel({ url, state, onClose }) {
+export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel }) {
   const { info, err, refresh } = state;
   const mode = info?.mode;
   const lite = mode === 'lite';
@@ -520,12 +520,14 @@ export default function RunAllPanel({ url, state, onClose }) {
       <div style={{background:C.bg,border:`1px solid #0d4a0d`,borderRadius:'4px',padding:'16px',width:'1100px',maxWidth:'96vw',
                    margin:'2vh 0',height:'fit-content',textAlign:'left',color:C.text}}>
         {/* ── Title ── */}
-        <div style={{display:'flex',alignItems:'baseline',gap:'12px',borderBottom:'1px solid #0d4a0d',paddingBottom:'10px',marginBottom:'12px'}}>
+        <div style={{display:'flex',alignItems:'baseline',gap:'12px',borderBottom:'1px solid #0d4a0d',paddingBottom:'10px',marginBottom:'12px',whiteSpace:'nowrap'}}>
           <div style={{color:C.textBright,fontSize:'13px',fontFamily:"'Orbitron',monospace",letterSpacing:'0.08em'}}>▶ {info?.variant === 'e30' ? 'E30' : info?.variant === '911' ? '911' : na ? '944 NA' : '951'} RUN REGRESSIONS</div>
-          {mode && <span style={{color:'#66ddaa',fontSize:'10px'}}>
+          {mode && <span style={{color:'#66ddaa',fontSize:'10px',whiteSpace:'normal'}}>
             {lite ? 'lite package · run_tests.py' : 'developer install · dme_klr/run_all.sh'} · {url}
           </span>}
-          {mode && <button style={{...btn('s'),marginLeft:'auto',padding:'3px 10px',
+          {onAllCars && <button style={{...btn('s'),marginLeft:'auto',padding:'3px 10px'}} onClick={onAllCars}
+            title="Regressions for every car (951, 944 NA, E30 325i, 911) from one page, each on its own bridge, one run at a time">ALL CARS ▶</button>}
+          {mode && <button style={{...btn('s'),marginLeft:onAllCars ? 0 : 'auto',padding:'3px 10px',
                                    ...(ir?.running ? {borderColor:C.blue,color:C.blue} : {})}}
             onClick={() => setPage('installer')}
             title="The OS installer tests (clean macOS / Windows VMs, an Arch container), on their own page">
@@ -537,7 +539,7 @@ export default function RunAllPanel({ url, state, onClose }) {
             href="?tutorials" target="_blank" rel="noopener noreferrer"
             title="Open the tutorial videos in a new tab">TUTORIAL VIDEOS ↗</a>
           <button style={{...btn('s'),padding:'3px 10px'}} onClick={onClose}
-            title="Close; a run keeps going on the bridge">CLOSE ✕</button>
+            title="Close; a run keeps going on the bridge">{closeLabel ?? 'CLOSE ✕'}</button>
         </div>
         {err && <div style={{...box,color:C.amber}}>{err}</div>}
         {info && !mode && <div style={{...box,color:C.amber}}>The bridge found neither dme_klr/run_all.sh nor run_tests.py next to it.</div>}
