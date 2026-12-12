@@ -23,10 +23,11 @@ const C = {
   text:'#00e060', textDim:'#ccddcc', textBright:'#00ff80', amber:'#ffaa00', red:'#ff4444', blue:'#44aaff', grey:'#557755',
 };
 const COL = { PASS: C.textBright, FAIL: C.red, SKIP: C.amber };
-// About how long each takes (the scripts' --help), for the page only
-const TYPICAL = { 'macos-install': '30-60 min', 'macos-lite': '15-25 min', 'windows-lite': 'about 10 min',
-                  'windows-dev': '30-60 min', 'arch-vm': 'about 5 min',
-                  'arch-lite': 'about 7 min' };
+// About how long each takes (measured runs, December 2026; the installer
+// test docs in DEVELOPER_MANUAL.md), for the page only
+const TYPICAL = { 'macos-install': 'about 10 min', 'macos-lite': 'about 3 min', 'windows-lite': 'about 10 min',
+                  'windows-dev': 'about 20 min', 'arch-vm': 'about 5 min',
+                  'arch-lite': 'about 9 min' };
 const fmt = s => {
   if (s == null || !isFinite(s)) return '—';
   s = Math.max(0, Math.round(s));
