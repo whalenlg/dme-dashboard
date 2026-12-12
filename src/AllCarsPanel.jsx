@@ -148,7 +148,7 @@ function CarBox({ car, prefs, setPrefs, opts, locked, onOpen, report }) {
   })();
   // hand the parent what RUN needs (and the estimate), each render
   useEffect(() => {
-    report(car.id, { url, ready: ready && !wrongCar, on, nRuns, est, picked: picked.size, total: known.size,
+    report(car.id, { url, cpus: info?.cpus ?? null, ready: ready && !wrongCar, on, nRuns, est, picked: picked.size, total: known.size,
                      tests: [...picked], pairs, singles, lite });
   });
 
@@ -236,6 +236,16 @@ export default function AllCarsPanel({ queue, onOpenCar, onBack, onClose }) {
   const hostsCar = CARS.find(c => cars[c.id]?.ready);
   const hostsUrl = hostsCar ? cars[hostsCar.id].url : null;
   const hostState = useRegressHosts(hostsUrl, !!hostsUrl);
+  // this machine's cores, from any bridge that's up (they all run here): threads go up to 75% of them
+  const cpuN = CARS.map(c => cars[c.id]?.cpus).find(n => n > 0) ?? null;
+  const maxW = cpuN ? Math.min(64, Math.max(1, Math.floor(cpuN * 3 / 4))) : 64;
+  // the run going: its threads here, changed as it runs (POST /runall/threads, as on a car's own page)
+  const setThreads = async (it, n) => {
+    try {
+      const r = await fetch(`${it.url}/runall/threads`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ host: 'local', threads: n }) });
+      setMsg(r.ok ? null : `threads: ${(await r.text()) || r.status}`);
+    } catch (e) { setMsg(`threads: ${e.message}`); }
+  };
   const active = queue.active;
   const locked = false;   // the picks only shape the next RUN; a queued run keeps what it was given
   const sims = [opts.vl && 'verilator', opts.iv && 'iverilog'].filter(Boolean);
@@ -283,9 +293,11 @@ export default function AllCarsPanel({ queue, onOpenCar, onBack, onClose }) {
             <span style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em'}}>SIMULATOR</span>
             <label style={lbl(false)}><input type="checkbox" checked={opts.vl} onChange={e => setOpts({ vl: e.target.checked })} />Verilator</label>
             <label style={lbl(false)} title="Not in the lite package (its runs use Verilator only)"><input type="checkbox" checked={opts.iv} onChange={e => setOpts({ iv: e.target.checked })} />iverilog</label>
-            <label style={lbl(false)} title="Tests at a time on each run (each bridge caps it at 75% of its cores); empty = that cap">WORKERS
-              <input type="number" min={1} max={64} value={opts.workers ?? ''} placeholder="max" style={{...inp,width:'55px'}}
-                onChange={e => setOpts({ workers: +e.target.value > 0 ? Math.min(64, +e.target.value) : null })} /></label>
+            <label style={lbl(false)} title={`Tests at a time on this machine in each run (as WORKERS on a car's own page): 1 to ${maxW}, 75% of its cores. The regression hosts' threads are set in their box below; a run's threads can be changed as it goes, on its line in the queue`}>
+              THREADS HERE
+              <input type="number" min={1} max={maxW} value={opts.workers ? Math.min(maxW, opts.workers) : maxW} style={{...inp,width:'55px'}}
+                onChange={e => setOpts({ workers: +e.target.value > 0 ? Math.min(maxW, +e.target.value) : null })} />
+              <span style={{color:C.grey,fontSize:'10px'}}>{cpuN ? `${cpuN} CPUs here: 1 to ${maxW}` : 'up to 75% of the cores'}</span></label>
             <label style={lbl(false)} title="git checkout main + git pull before the first run (the cars share one checkout, so only once)">
               <input type="checkbox" checked={opts.pull} onChange={e => setOpts({ pull: e.target.checked })} />git pull first</label>
             <label style={lbl(false)} title="Step 5's iverilog/Verilator difference plots (off: --no-plot)">
@@ -329,7 +341,16 @@ export default function AllCarsPanel({ queue, onOpenCar, onBack, onClose }) {
               <span style={{width:'70px',color:STATE_COL[it.state]}}>{it.state}</span>
               <span style={{width:'150px',whiteSpace:'nowrap'}}>
                 {it.counts && <><span style={{color:C.textBright}}>{it.counts.PASS} PASS</span> <span style={{color:C.amber}}>{it.counts.WARN} WARN</span> <span style={{color:C.red}}>{it.counts.FAIL} FAIL</span></>}</span>
-              <span style={{width:'210px',color:C.grey,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{it.note}</span>
+              {it.state === 'running' && it.threads ? (
+                <span style={{display:'inline-flex',alignItems:'center',gap:'4px',width:'210px',color:C.textDim}}
+                      title={`Tests at a time on this machine in this run (1 to ${it.threads.maxLocal}); the next runs start with THREADS HERE`}>
+                  threads here
+                  <button style={small('s', it.threads.local <= 1)} disabled={it.threads.local <= 1} onClick={() => setThreads(it, it.threads.local - 1)}>−</button>
+                  <span style={{color:C.textBright,minWidth:'16px',textAlign:'center'}}>{it.threads.local}</span>
+                  <button style={small('s', it.threads.local >= it.threads.maxLocal)} disabled={it.threads.local >= it.threads.maxLocal} onClick={() => setThreads(it, it.threads.local + 1)}>+</button>
+                  {it.note && <span style={{color:C.grey,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{it.note}</span>}
+                </span>)
+                : <span style={{width:'210px',color:C.grey,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{it.note}</span>}
               <button style={small('s')} onClick={() => onOpenCar(it.url)} title="This car's own RUN REGRESSIONS page">OPEN ▸</button>
               {it.state === 'queued' && <button style={small('s')} onClick={() => queue.remove(it.id)} title="Take it out of the queue">✕</button>}
             </div>
