@@ -454,7 +454,9 @@ function RomRow({ url, noKlr, setupsVer, roms, asmSrc, paused, loadRom, comparin
           <RomName path={roms?.[cpu]} cpu={cpu} bridge={url} style={{color:C.textBright}} title={roms?.[cpu] ?? ''} />
           {asmSrc?.[cpu] && (asmSrc[cpu].match === 'none'
             ? <span style={{color:'#ccaa44'}} title="This image doesn't match any disassembly workbook, so the debugger listing is the default one and may not line up with the code">ASM: no workbook</span>
-            : <span style={{color:C.textDim}} title={`Debugger listing from ${cpu}/disassemble/${asmSrc[cpu].workbook} (image matched by ${asmSrc[cpu].match})`}>ASM: {asmSrc[cpu].workbook}</span>)}
+            : <span style={{color:C.textDim}} title={asmSrc[cpu].match === 'variant'
+                ? `Debugger listing from ${cpu}/disassemble/${asmSrc[cpu].workbook}, the workbook generated for this image (asm_select.sh)`
+                : `Debugger listing from ${cpu}/disassemble/${asmSrc[cpu].workbook} (image matched by ${asmSrc[cpu].match})`}>ASM: {asmSrc[cpu].workbook}</span>)}
           <input ref={pick[cpu]} type="file" accept=".mem,.bin,.hex,.ihx" style={{display:'none'}}
                  onChange={e => { const f = e.target.files[0]; e.target.value = ''; loadRom(cpu, f, reset); }} />
           <button style={{...btn(paused), cursor: paused ? 'pointer' : 'not-allowed'}} disabled={!paused} onClick={() => pick[cpu].current.click()}

@@ -1483,7 +1483,7 @@ export default function DMEDashboard() {
     const { snap, iram, ports, fuelMsV, fuelNext, load16, wu16, lmbd16, klrIdx, seekTo } = v;
     return (
     <>
-    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} noKlr={noKlr} p3={ports?.p3}
+    {t==='overview' && <OverviewTab snap={snap} iram={iram} isLive={!!liveUrl} noKlr={noKlr} v911={v911} p3={ports?.p3}
       fuelMsV={fuelMsV} fuelNext={fuelNext} load16={load16} wu16={wu16} lmbd16={lmbd16}
       minmax={minmax} clEverActive={clEverActive} />}
     {t==='ports'    && <PortsTab ports={ports} noKlr={noKlr}
@@ -1925,7 +1925,7 @@ function LiveTabWindow({ entry, title, klr, snapshots, phases = NO_ROWS, renderT
 // ─────────────────────────────────────────────────────────────────
 //  OVERVIEW TAB
 // ─────────────────────────────────────────────────────────────────
-function OverviewTab({ snap, iram, isLive, noKlr, p3, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
+function OverviewTab({ snap, iram, isLive, noKlr, v911, p3, fuelMsV, fuelNext, load16, wu16, lmbd16, minmax, clEverActive }) {
   const f20=iram[0x20]??0, f21=iram[0x21]??0, f22=iram[0x22]??0, f23=iram[0x23]??0,
         f24=iram[0x24]??0, f25=iram[0x25]??0;
 
@@ -2017,7 +2017,9 @@ function OverviewTab({ snap, iram, isLive, noKlr, p3, fuelMsV, fuelNext, load16,
   const metricsRow1 = [
     { lbl:'ENGINE SPEED',  val:rpm != null ? rpm : '---',              unit:'RPM',         col:C.textBright, mmk:'rpm', addr:0x37 },
     { lbl:'FUEL PULSE',    val:fuelDisplay,                              unit:fuelUnit,      col:fuelCut?C.red:'#66ff66', mmk:'fuel', addr:0x4B    },
-    { lbl:'DWELL',         val:`${dwMs}ms`,   unit:`${dwDeg??'--'}° / ${dwHt??'--'} ht`, col:'#ff8844', mmk:'dwell', addr:0x2F   },
+    // the 911's dwell is a time (timer 0), not the 944's 2Fh half-teeth, and its RAM isn't mapped yet
+    v911 ? { lbl:'DWELL',  val:'--',          unit:'not mapped on the 911', col:'#ff8844' }
+         : { lbl:'DWELL',  val:`${dwMs}ms`,   unit:`${dwDeg??'--'}° / ${dwHt??'--'} ht`, col:'#ff8844', mmk:'dwell', addr:0x2F   },
     { lbl:'LAMBDA CORR',   val:`${lmbdCorrSign}${lmbdCorrAbs}`,
                            unit:`${lmbdCorrHex}  (1B:1C−8000h)`,       col:lmbdCorrCol, mmk:null, addr:0x1B },
     { lbl:'Accel Enrich (4C)',val:h2(iram[0x4C]),                       unit:'hex',         col:'#ff9944', mmk:null, addr:0x4C      },
@@ -2142,7 +2144,7 @@ function OverviewTab({ snap, iram, isLive, noKlr, p3, fuelMsV, fuelNext, load16,
     ['Alt Plug (14)',     h2(iram[0x14]),  altPlugLbl],
     ['Coolant (13)',      h2(iram[0x13]),  coolC !== null ? `${coolC}°C` : '--'],
     ['Air Temp (12)',     h2(iram[0x12]),  airC  !== null ? `${airC}°C`  : '--'],
-    ['Dwell (2F)',        h2(iram[0x2F]),  `${dwMs}ms  (${dwDeg ?? '--'}° / ${dwHt??'--'}ht)`],
+    ['Dwell (2F)',        v911 ? '--' : h2(iram[0x2F]),  v911 ? 'not mapped on the 911' : `${dwMs}ms  (${dwDeg ?? '--'}° / ${dwHt??'--'}ht)`],
     ['IGN Next (32)',     h2(iram[0x32]),  `${iram[0x32]??'--'} ½-teeth`],
     ['AFM Peak (3D)',     h2(iram[0x3D]),  `${iram[0x3D]??'--'}d`],
     ['Subtask0 (3C)',     h2(iram[0x3C]),  'prescaler cdown'],
