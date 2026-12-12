@@ -863,9 +863,10 @@ const ntcToC = v => {
 // 1 half-tooth = 360°/264 = 1.364°
 // dwell_ms = half_teeth × 60000 / (RPM × 264)
 const HT_PER_REV = 264;
-const dwellHtToDeg = ht => ht != null ? +(ht * 360 / HT_PER_REV).toFixed(1) : null;
-const dwellHtToMs  = (ht, rpm) => (ht != null && rpm >= 40)
-  ? (ht * 60000 / (rpm * HT_PER_REV)).toFixed(2) : '--';
+// per: half-teeth a revolution (the 911's 129 teeth: 258)
+const dwellHtToDeg = (ht, per = HT_PER_REV) => ht != null ? +(ht * 360 / per).toFixed(1) : null;
+const dwellHtToMs  = (ht, rpm, per = HT_PER_REV) => (ht != null && rpm >= 40)
+  ? (ht * 60000 / (rpm * per)).toFixed(2) : '--';
 
 // ─────────────────────────────────────────────────────────────────
 //  STYLES  (all inline — zero external CSS deps)
@@ -1353,7 +1354,7 @@ export default function DMEDashboard() {
         // ICV duty: on-time share of the timer 1 PWM (see icvPwm)
         icv:       (() => { const p = icvPwm(ir); return p ? +p.pct.toFixed(1) : null; })(),
         dwell:   rpm != null && rpm >= 40 && ir[0x2F] != null
-                   ? +(ir[0x2F] * 60000 / (rpm * HT_PER_REV)).toFixed(2)
+                   ? +(ir[0x2F] * 60000 / (rpm * (v911 ? 258 : HT_PER_REV))).toFixed(2)
                    : null,
         afm:       afmNow,
         tps:       (() => { const v = ir[0x16] != null && ir[0x16] >= 0x50 ? ir[0x16] : (s._prevTps ?? null); if (v !== null) lastTps = v; return lastTps; })(),
@@ -1372,7 +1373,7 @@ export default function DMEDashboard() {
         loadIdx:   ir[0x49] ?? null,  // load index — fuel map row selector
       };
     });
-  }, [data.snapshots, needCharts]);
+  }, [data.snapshots, needCharts, v911]);
 
   // Min/max over all snapshots for the 8 top metrics
   const onOverview = shown.includes('overview');
@@ -1395,7 +1396,7 @@ export default function DMEDashboard() {
       fuel:    mm(s => fuelMs(s),                 v => v.toFixed(3)),
       rpm:     mm(s => snapRpm(s) || null,        v => v.toString()),
       isv:     mm(s => s.iram?.[0x7F]??null,        v => h2(v)),
-      dwell:   mm(s => { const ht=s.iram?.[0x2F]; const r=s.refRpm??s.explicitRpm; return (ht!=null&&r>=40) ? ht*60000/(r*HT_PER_REV) : null; }, v=>`${+v.toFixed(2)}ms`),
+      dwell:   mm(s => { const ht=s.iram?.[0x2F]; const r=s.refRpm??s.explicitRpm; return (ht!=null&&r>=40) ? ht*60000/(r*(v911 ? 258 : HT_PER_REV)) : null; }, v=>`${+v.toFixed(2)}ms`),
       coolant: mm(s => s._prevCoolantC ?? ntcToC(s.iram?.[0x13]), v=>`${v}°C`),
       airtemp: mm(s => s._prevAirC     ?? ntcToC(s.iram?.[0x12]), v=>`${v}°C`),
       batt:    mm(s => s.iram?.[0x11]!=null ? battRawToV(s.iram[0x11]) : null, v=>`${+v.toFixed(1)}V`),
@@ -1405,7 +1406,7 @@ export default function DMEDashboard() {
       ovl:     mm(s => s.iram?.[0x58]??null,        v => h2(v)),
       icv:     mm(s => s.iram ? icvPwm(s.iram)?.pct ?? null : null, v => `${v.toFixed(1)}%`),
     };
-  }, [data.snapshots, onOverview]);
+  }, [data.snapshots, onOverview, v911]);
 
   // True once any snapshot has FLAGS21.bit1 set — never goes false.
   // Prevents AFR display flickering from snapshot timing artifacts.
@@ -1937,8 +1938,9 @@ function OverviewTab({ snap, iram, isLive, noKlr, v911, p3, fuelMsV, fuelNext, l
   const coolC   = snap.explicitCoolantC ?? snap._prevCoolantC ?? ntcToC(iram[0x13]) ?? ntcToC(snap._prevCoolant);
   const airC    = snap.explicitAirC     ?? snap._prevAirC     ?? ntcToC(iram[0x12]) ?? ntcToC(snap._prevAir);
   const dwHt    = iram[0x2F] ?? null;
-  const dwDeg   = dwellHtToDeg(dwHt);
-  const dwMs    = dwellHtToMs(dwHt, rpm);
+  const htRev   = v911 ? 258 : HT_PER_REV;   // the 911: 129 teeth (its dwell is 36h, shown as 2Fh)
+  const dwDeg   = dwellHtToDeg(dwHt, htRev);
+  const dwMs    = dwellHtToMs(dwHt, rpm, htRev);
   const mm      = minmax || {};
 
   // FuelOffCoast (bit1Dh = iram[23h].5) — fuel injection physically cut
@@ -2017,9 +2019,7 @@ function OverviewTab({ snap, iram, isLive, noKlr, v911, p3, fuelMsV, fuelNext, l
   const metricsRow1 = [
     { lbl:'ENGINE SPEED',  val:rpm != null ? rpm : '---',              unit:'RPM',         col:C.textBright, mmk:'rpm', addr:0x37 },
     { lbl:'FUEL PULSE',    val:fuelDisplay,                              unit:fuelUnit,      col:fuelCut?C.red:'#66ff66', mmk:'fuel', addr:0x4B    },
-    // the 911's dwell is a time (timer 0), not the 944's 2Fh half-teeth, and its RAM isn't mapped yet
-    v911 ? { lbl:'DWELL',  val:'--',          unit:'not mapped on the 911', col:'#ff8844' }
-         : { lbl:'DWELL',  val:`${dwMs}ms`,   unit:`${dwDeg??'--'}° / ${dwHt??'--'} ht`, col:'#ff8844', mmk:'dwell', addr:0x2F   },
+    { lbl:'DWELL',         val:`${dwMs}ms`,   unit:`${dwDeg??'--'}° / ${dwHt??'--'} ht`, col:'#ff8844', mmk:'dwell', addr:0x2F   },
     { lbl:'LAMBDA CORR',   val:`${lmbdCorrSign}${lmbdCorrAbs}`,
                            unit:`${lmbdCorrHex}  (1B:1C−8000h)`,       col:lmbdCorrCol, mmk:null, addr:0x1B },
     { lbl:'Accel Enrich (4C)',val:h2(iram[0x4C]),                       unit:'hex',         col:'#ff9944', mmk:null, addr:0x4C      },
@@ -2144,7 +2144,7 @@ function OverviewTab({ snap, iram, isLive, noKlr, v911, p3, fuelMsV, fuelNext, l
     ['Alt Plug (14)',     h2(iram[0x14]),  altPlugLbl],
     ['Coolant (13)',      h2(iram[0x13]),  coolC !== null ? `${coolC}°C` : '--'],
     ['Air Temp (12)',     h2(iram[0x12]),  airC  !== null ? `${airC}°C`  : '--'],
-    ['Dwell (2F)',        v911 ? '--' : h2(iram[0x2F]),  v911 ? 'not mapped on the 911' : `${dwMs}ms  (${dwDeg ?? '--'}° / ${dwHt??'--'}ht)`],
+    ['Dwell (2F)',        h2(iram[0x2F]),  `${dwMs}ms  (${dwDeg ?? '--'}° / ${dwHt??'--'}ht)`],
     ['IGN Next (32)',     h2(iram[0x32]),  `${iram[0x32]??'--'} ½-teeth`],
     ['AFM Peak (3D)',     h2(iram[0x3D]),  `${iram[0x3D]??'--'}d`],
     ['Subtask0 (3C)',     h2(iram[0x3C]),  'prescaler cdown'],
