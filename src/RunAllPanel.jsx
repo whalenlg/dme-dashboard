@@ -167,6 +167,13 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
   const romInfo = info?.roms;
   const [rom, setRom] = useState(null);              // {dme, klr}: a custom pair; null = the ticked pair(s)
   const [pairs, setPairs] = useState(() => new Set(['89']));   // the named pairs ticked (developer install)
+  // the 911's presets are its images: tick the default one when none of them is ticked
+  useEffect(() => {
+    const ps = (romInfo?.presets ?? []).filter(p => !p.custom && p.folder);
+    if (!na || !ps.length || ps.some(p => pairs.has(p.folder))) return;
+    const d = ps.find(p => p.dme === romInfo?.default?.dme) ?? ps[0];
+    setPairs(new Set([d.folder]));
+  }, [na, romInfo]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useState({});              // group name → expanded
   const [showOut, setShowOut] = useState(false);
   const [fqs, setFqs] = useState(null);              // null = closed; {loading} | {text, at, ...} | {error}
@@ -262,7 +269,7 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
   const romSel = (active && !runPairs && run?.opts?.roms) || rom || onePair || romInfo?.default || { dme:'', klr:'' };
   const romPreset = romInfo?.presets?.find(p => p.dme === romSel.dme && p.klr === romSel.klr);
   // the picked pair's log folder, and the ones there are, for FQS ANALYSIS
-  const pickFolder = na ? romStem(romSel.dme || '944NA_DME_28pin.mem').replace(/[^A-Za-z0-9_.+-]/g, '_').replace(/^\./, '_')
+  const pickFolder = na && !multi ? romStem(romSel.dme || '944NA_DME_28pin.mem').replace(/[^A-Za-z0-9_.+-]/g, '_').replace(/^\./, '_')
     : multi ? pairList[0] : (romPreset?.folder ?? romFolder(romSel.dme, romSel.klr));
   const fqsFolder = fqsRom ?? pickFolder;
   const folders = [...new Set([pickFolder, ...(info?.romFolders ?? [])])];
@@ -555,19 +562,20 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
                 <SetupPicker url={url} disabled={locked} start={romSel} reloadKey={info?.roms?.presets?.length} noKlr={na}
                   loadTitle={x => na ? `Run every test on ${x.dme} (DME)` : `Run every test on ${x.dme} (DME) + ${x.klr} (KLR)`}
                   onLoad={x => {
-                    if (na) { setRom({ dme: x.dme, klr: null }); refresh?.(); return; }
-                    const p = presets.find(y => y.dme === x.dme && y.klr === x.klr);
+                    // the 911's two images are tickable presets too
+                    const p = presets.find(y => y.dme === x.dme && (na || (y.klr ?? null) === (x.klr ?? null)));
+                    if (na && !(p && !lite)) { setRom({ dme: x.dme, klr: null }); refresh?.(); return; }
                     if (p && !lite) { setRom(null); setPairs(new Set([p.folder])); } else setRom({ dme: x.dme, klr: x.klr });
                     refresh?.();
                   }} />
               </div>
               <div style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em',marginBottom:'4px'}}>ROM IMAGES (EVERY TEST)</div>
-              {!lite && !na && presets.length > 0 && <div style={{display:'flex',flexWrap:'wrap',gap:'4px 16px',alignItems:'center',marginBottom:'5px'}}>
-                <span style={{color:C.textDim,fontSize:'10px'}} title="Each test runs once per ticked pair and simulator (run_all.sh --roms), each pair in its own folder">ROM pairs:</span>
+              {!lite && presets.length > 0 && <div style={{display:'flex',flexWrap:'wrap',gap:'4px 16px',alignItems:'center',marginBottom:'5px'}}>
+                <span style={{color:C.textDim,fontSize:'10px'}} title={`Each test runs once per ticked ${na ? 'image' : 'pair'} and simulator (run_all.sh --roms), each in its own folder`}>{na ? 'DME images:' : 'ROM pairs:'}</span>
                 {presets.map(p => {
                   const on = runPairs ? runPairs.includes(p.folder) : !rom && pairs.has(p.folder);
                   return (
-                    <label key={p.folder} style={lbl(locked)} title={`${p.name}: DME ${p.dme}, KLR ${p.klr} → tmp/dme_klr/${p.folder}`}>
+                    <label key={p.folder} style={lbl(locked)} title={`${p.name}: DME ${p.dme}${p.klr ? `, KLR ${p.klr}` : ''} → tmp/${vdir}/${p.folder}`}>
                       <input type="checkbox" checked={on} disabled={locked} onChange={() => {
                         setRom(null);
                         setPairs(ps => { const n = new Set(rom ? [] : ps); n.has(p.folder) ? n.delete(p.folder) : n.add(p.folder); return n; });
@@ -576,9 +584,9 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
                   );
                 })}
                 {(multi || runPairs?.length > 1) && <span style={{color:C.textDim,fontSize:'10px'}}>
-                  each test runs {(runPairs ?? pairList).length * Math.max(1, nSims)} times ({(runPairs ?? pairList).length} pairs × {Math.max(1, nSims)} simulator{nSims === 1 ? '' : 's'}), each pair in its own folder,
-                  {' '}<code style={{color:C.text,background:'transparent',fontSize:'10px',padding:0}}>tmp/dme_klr/{'{'}{(runPairs ?? pairList).join(',')}{'}'}</code></span>}
-                {!lite && !rom && !pairList.length && !runPairs && <span style={{color:C.amber,fontSize:'10px'}}>Tick a ROM pair, or pick one below.</span>}
+                  each test runs {(runPairs ?? pairList).length * Math.max(1, nSims)} times ({(runPairs ?? pairList).length} {na ? 'images' : 'pairs'} × {Math.max(1, nSims)} simulator{nSims === 1 ? '' : 's'}), each in its own folder,
+                  {' '}<code style={{color:C.text,background:'transparent',fontSize:'10px',padding:0}}>tmp/{vdir}/{'{'}{(runPairs ?? pairList).join(',')}{'}'}</code></span>}
+                {!lite && !rom && !pairList.length && !runPairs && <span style={{color:C.amber,fontSize:'10px'}}>{na ? 'Tick an image, or pick one below.' : 'Tick a ROM pair, or pick one below.'}</span>}
               </div>}
               {!(multi || runPairs?.length > 1) && <div style={{display:'flex',flexWrap:'wrap',gap:'6px 14px',alignItems:'center'}}>
                 {!na && <select value={romPreset ? romPreset.name : 'custom'} disabled={locked} style={inp}
@@ -594,7 +602,7 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
                     <span style={{color:cpu === 'klr' ? C.blue : C.textBright}}>{cpu.toUpperCase()}</span>
                     <select value={romSel[cpu]} disabled={locked} style={inp}
                       onChange={e => { const n = { ...romSel, [cpu]: e.target.value };
-                                       const p = presets.find(x => x.dme === n.dme && x.klr === n.klr);
+                                       const p = presets.find(x => x.dme === n.dme && (na || x.klr === n.klr));
                                        if (p && !lite) { setRom(null); setPairs(new Set([p.folder])); } else setRom(n); }}>
                       {(romInfo.images[cpu] ?? []).map(i => (
                         <option key={i.name} value={i.name}>{i.name}{i.saved ? ' (edited)' : i.src === 'upload' ? ' (uploaded)' : ''}{i.name === romInfo.default[cpu] ? ' (default)' : ''}</option>
