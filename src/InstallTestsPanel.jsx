@@ -25,7 +25,7 @@ const C = {
 const COL = { PASS: C.textBright, FAIL: C.red, SKIP: C.amber };
 // About how long each takes (measured runs, December 2026; the installer
 // test docs in DEVELOPER_MANUAL.md), for the page only
-const TYPICAL = { 'macos-install': 'about 10 min', 'macos-lite': 'about 3 min', 'windows-lite': 'about 10 min',
+const TYPICAL = { 'macos-install': 'about 10 min', 'macos-lite': 'about 3 min', 'windows-lite': 'about 5 min',
                   'windows-dev': 'about 20 min', 'arch-vm': 'about 5 min',
                   'arch-lite': 'about 9 min' };
 const fmt = s => {
