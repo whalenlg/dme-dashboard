@@ -23,6 +23,7 @@ import PerfPanel from "./PerfPanel.jsx";
 import { useSimVersion, versionLabel } from "./version.js";
 import { parseHeaderLine, formatWarning, headerLabel } from "./logFormat.js";
 import LogList from "./LogList.jsx";
+import CarPicker from "./CarPicker.jsx";
 import CompareLogsPanel from "./CompareLogs.jsx";
 import { thin, extent, inRange } from "./thin.js";
 import { CursorContext, CursorLine } from "./cursor.jsx";
@@ -1643,7 +1644,7 @@ export default function DMEDashboard() {
       {/* ── HEADER ─────────────────────────────────────────── */}
       <div style={S.hdr}>
         <div>
-          <div style={S.title}>▶ {e30 ? 'BMW E30 325i DME' : v911 ? 'PORSCHE 911 CARRERA 3.2 DME' : noKlr ? 'PORSCHE 944 NA DME' : 'PORSCHE 951 DME AND KLR'} — SIMULATION DEBUG CONSOLE
+          <div style={S.title}>▶ <CarPicker car={e30 ? 'e30' : v911 ? '911' : noKlr ? 'na' : '951'} liveUrl={liveUrl} /> — SIMULATION DEBUG CONSOLE
             <span style={S.version} title={version.tip}>{version.label}</span></div>
           <div style={S.sub}>{e30 ? 'BOSCH MOTRONIC · INTEL 8051 · BMW E30 325i M20 (NO KLR)'
                             : v911 ? 'BOSCH MOTRONIC · INTEL 8051 · PORSCHE 911 CARRERA 3.2 (NO KLR)'
