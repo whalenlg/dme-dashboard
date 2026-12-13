@@ -31,6 +31,18 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style, noKlr }) {
   const [form, setForm] = useState({ name: '', dme: '', klr: '' });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
+  // the image lists again whenever a picker is opened, so an image
+  // uploaded after the form opened is there to pick
+  const listImages = async cpu => {
+    try {
+      const r = await fetch(`${url}/compare/${cpu}/images`);
+      return r.ok ? (await r.json()).filter(i => /\.mem$/i.test(i.name) && i.src !== 'edited') : null;
+    } catch { return null; }
+  };
+  const relist = async cpu => {
+    const l = await listImages(cpu);
+    if (l) setImages(im => ({ ...(im ?? { dme: [], klr: [] }), [cpu]: l }));
+  };
   useEffect(() => {
     let live = true;
     const list = async cpu => {
@@ -74,7 +86,7 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style, noKlr }) {
       {cpus.map(cpu => (
         <span key={cpu} style={{display:'inline-flex',gap:'6px',alignItems:'center'}}>
           <span style={{color:C.textDim}}>{cpu.toUpperCase()}</span>
-          <select value={form[cpu]} onChange={e => setForm(f => ({ ...f, [cpu]: e.target.value }))} style={{...inp,maxWidth:'260px'}}>
+          <select value={form[cpu]} onFocus={() => relist(cpu)} onChange={e => setForm(f => ({ ...f, [cpu]: e.target.value }))} style={{...inp,maxWidth:'260px'}}>
             {!images && <option value="">loading…</option>}
             {images && !images[cpu].length && <option value="">no {cpu.toUpperCase()} images found</option>}
             {images?.[cpu].map(i => <option key={`${i.src}/${i.name}`} value={i.name}>{imgLabel(i)}</option>)}
