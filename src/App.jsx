@@ -1644,7 +1644,7 @@ export default function DMEDashboard() {
       {/* ── HEADER ─────────────────────────────────────────── */}
       <div style={S.hdr}>
         <div>
-          <div style={S.title}>▶ <CarPicker car={e30 ? 'e30' : v911 ? '911' : noKlr ? 'na' : '951'} liveUrl={liveUrl} /> — SIMULATION DEBUG CONSOLE
+          <div style={S.title}><CarPicker car={e30 ? 'e30' : v911 ? '911' : noKlr ? 'na' : '951'} liveUrl={liveUrl} /> SIMULATION DEBUG CONSOLE
             <span style={S.version} title={version.tip}>{version.label}</span></div>
           <div style={S.sub}>{e30 ? 'BOSCH MOTRONIC · INTEL 8051 · BMW E30 325i M20 (NO KLR)'
                             : v911 ? 'BOSCH MOTRONIC · INTEL 8051 · PORSCHE 911 CARRERA 3.2 (NO KLR)'

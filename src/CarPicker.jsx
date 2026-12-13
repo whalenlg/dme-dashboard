@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { CARS, defaultCarUrl } from "./allCars.js";
 
 // ─────────────────────────────────────────────────────────────────
@@ -59,20 +59,45 @@ function goToBridge(url, currentUrl) {
   window.location.search = q.toString();
 }
 
-// The title: a drop-down when other cars' bridges are up, plain text otherwise
-export default function CarPicker({ car, liveUrl, style }) {
+// The title with its ▶: when other cars' bridges are up, ▶ opens a list of
+// them (▼ while open); otherwise ▶ is just the title's marker
+export default function CarPicker({ car, liveUrl }) {
   const bridges = useLiveBridges(liveUrl);
-  const others = bridges.filter(b => b.id !== car);
+  const others = liveUrl ? bridges.filter(b => b.id !== car) : [];
   const title = CAR_TITLES[car] ?? CAR_TITLES['951'];
-  if (!liveUrl || !others.length) return <>{title}</>;
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = e => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const esc = e => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  if (!others.length) return <>▶ {title}</>;
   return (
-    <select value={car} title="Move to another car's live simulator (the bridges running now)"
-            onChange={e => { const b = bridges.find(x => x.id === e.target.value); if (b) goToBridge(b.url, liveUrl); }}
-            style={{ font:'inherit', color:'inherit', letterSpacing:'inherit', textShadow:'inherit',
-                     background:'transparent', border:'none', borderBottom:'1px dashed #3a5a3a',
-                     cursor:'pointer', padding:0, margin:0, ...style }}>
-      <option value={car} style={{ background:'#030803' }}>{title}</option>
-      {others.map(b => <option key={b.id} value={b.id} style={{ background:'#030803' }}>{CAR_TITLES[b.id]}</option>)}
-    </select>
+    <span ref={ref} style={{ position:'relative' }}>
+      <span role="button" tabIndex={0} aria-haspopup="menu" aria-expanded={open}
+            title="Move to another car's live simulator (the bridges running now)"
+            onClick={() => setOpen(o => !o)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o); } }}
+            style={{ cursor:'pointer', display:'inline-block', width:'1.1em' }}>{open ? '▼' : '▶'}</span>
+      {' '}{title}
+      {open && (
+        <div role="menu" style={{ position:'absolute', top:'100%', left:0, marginTop:'4px', zIndex:1000,
+                                  background:'#030803', border:'1px solid #3a5a3a', padding:'3px 0',
+                                  whiteSpace:'nowrap', textAlign:'left', boxShadow:'0 4px 12px #000a' }}>
+          {others.map(b => (
+            <div key={b.id} role="menuitem" tabIndex={0}
+                 onClick={() => goToBridge(b.url, liveUrl)}
+                 onKeyDown={e => { if (e.key === 'Enter') goToBridge(b.url, liveUrl); }}
+                 onMouseEnter={e => { e.currentTarget.style.background = '#0d4a0d'; }}
+                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                 style={{ padding:'4px 12px', cursor:'pointer' }}>▶ {CAR_TITLES[b.id]}</div>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }
