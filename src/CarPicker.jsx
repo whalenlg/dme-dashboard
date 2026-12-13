@@ -17,8 +17,10 @@ const CAR_TITLES = {
   '911': 'PORSCHE 911 CARRERA 3.2 DME',
 };
 const POLL_MS = 10000;
+// the list's order: the Porsches, then the BMW
+const ORDER = ['951', 'na', '911', 'e30'];
 
-// The bridges that answer now: [{ id, url }], in CARS order
+// The bridges that answer now: [{ id, url }], in ORDER
 function useLiveBridges(currentUrl) {
   const [up, setUp] = useState([]);
   useEffect(() => {
@@ -39,7 +41,7 @@ function useLiveBridges(currentUrl) {
       // one entry per car (the connected bridge first, then its default port)
       const byCar = new Map();
       for (const b of found) if (b && !byCar.has(b.id)) byCar.set(b.id, b);
-      setUp(CARS.map(c => byCar.get(c.id)).filter(Boolean));
+      setUp(ORDER.map(id => byCar.get(id)).filter(Boolean));
     };
     probe();
     const timer = setInterval(probe, POLL_MS);
