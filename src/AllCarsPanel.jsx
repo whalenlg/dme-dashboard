@@ -67,7 +67,8 @@ function setupsOf(info, car, saved) {
   const r = info?.roms;
   if (!r) return [];
   const presets = r.presets ?? [];
-  const out = presets.filter(p => !p.custom).map(p => ({ key: `pair:${p.folder}`, name: p.name.replace(/ \(.*\)$/, ''), title: [p.dme, p.klr].filter(Boolean).join(' + '), pair: p.folder }));
+  const out = presets.filter(p => !p.custom).map(p => ({ key: `pair:${p.folder}`, name: p.name.replace(/ \(.*\)$/, ''), title: [p.dme, p.klr].filter(Boolean).join(' + '), pair: p.folder,
+                                                          roms: { dme: p.dme, klr: p.klr } }));
   const add = (name, title, roms, extra = {}, setup = null) => {
     const key = `rom:${roms.dme}+${roms.klr ?? ''}`;
     const dup = out.find(x => x.key === key || (x.pair && x.title === title));
@@ -139,9 +140,10 @@ function CarBox({ car, prefs, setPrefs, opts, locked, onOpen, report }) {
   const wrongCar = ready && (info.variant ?? '951') !== car.id;
 
   // the runs this car adds to the queue: one for its ticked built-in pairs (side by side), one per other setup
+  // (the lite package runs one setup at a time: a run for each, built-in ones too)
   const chosen = setups.filter(s => setupKeys.includes(s.key));
-  const pairs = chosen.filter(s => s.pair);
-  const singles = chosen.filter(s => !s.pair);
+  const pairs = lite ? [] : chosen.filter(s => s.pair);
+  const singles = lite ? chosen : chosen.filter(s => !s.pair);
   const nRuns = (pairs.length ? 1 : 0) + singles.length;
   const nSims = lite ? 1 : (opts.vl ? 1 : 0) + (opts.iv ? 1 : 0);
   // a rough estimate: each picked test once per setup and simulator, shared by the workers
@@ -260,7 +262,10 @@ export default function AllCarsPanel({ queue, onOpenCar, onBack, onClose }) {
   };
   const active = queue.active;
   const locked = false;   // the picks only shape the next RUN; a queued run keeps what it was given
-  const sims = [opts.vl && 'verilator', opts.iv && 'iverilog'].filter(Boolean);
+  // every answering bridge a lite package: no iverilog to offer (as its own page greys it out)
+  const upCars = CARS.filter(c => cars[c.id]?.ready);
+  const allLite = upCars.length > 0 && upCars.every(c => cars[c.id].lite);
+  const sims = [opts.vl && 'verilator', opts.iv && !allLite && 'iverilog'].filter(Boolean);
   const runnable = CARS.filter(c => cars[c.id]?.on && cars[c.id]?.nRuns > 0 && cars[c.id]?.picked > 0);
   const notUp = CARS.filter(c => cars[c.id]?.on && !cars[c.id]?.ready);
   const totalEst = runnable.reduce((a, c) => a + (cars[c.id].ready ? cars[c.id].est ?? 0 : 0), 0);
@@ -304,7 +309,10 @@ export default function AllCarsPanel({ queue, onOpenCar, onBack, onClose }) {
           <div style={{display:'flex',flexWrap:'wrap',gap:'8px 22px',alignItems:'center'}}>
             <span style={{color:C.textDim,fontSize:'9px',letterSpacing:'.15em'}}>SIMULATOR</span>
             <label style={lbl(false)}><input type="checkbox" checked={opts.vl} onChange={e => setOpts({ vl: e.target.checked })} />Verilator</label>
-            <label style={lbl(false)} title="Not in the lite package (its runs use Verilator only)"><input type="checkbox" checked={opts.iv} onChange={e => setOpts({ iv: e.target.checked })} />iverilog</label>
+            <label style={lbl(allLite)} title="Not in the lite package (its runs use Verilator only)">
+              <input type="checkbox" checked={opts.iv && !allLite} disabled={allLite} onChange={e => setOpts({ iv: e.target.checked })} />iverilog
+              {allLite && <span style={{fontSize:'9px'}}> (not in the lite package)</span>}
+            </label>
             <label style={lbl(false)} title={`Tests at a time on this machine in each run (as WORKERS on a car's own page): 1 to ${maxW}, 75% of its cores. The regression hosts' threads are set in their box below; a run's threads can be changed as it goes, on its line in the queue`}>
               THREADS HERE
               <input type="number" min={1} max={maxW} value={opts.workers ? Math.min(maxW, opts.workers) : maxW} style={{...inp,width:'55px'}}
