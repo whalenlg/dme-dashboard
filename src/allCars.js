@@ -20,8 +20,8 @@ const HOST = (() => { try { return new URL(DEFAULT_LIVE_URL).hostname; } catch {
 export const CARS = [
   { id: '951', name: '951',      port: 8951, build: './build_live.sh',       start: 'node bridge.mjs' },
   { id: 'na',  name: '944 NA',   port: 8944, build: './build_live.sh --na',  start: 'node bridge.mjs --variant na' },
-  { id: 'e30', name: 'E30 325i', port: 8325, build: './build_live.sh --e30', start: 'node bridge.mjs --variant e30' },
   { id: '911', name: '911',      port: 8911, build: './build_live.sh --911', start: 'node bridge.mjs --variant 911' },
+  { id: 'e30', name: 'E30 325i', port: 8325, build: './build_live.sh --e30', start: 'node bridge.mjs --variant e30' },
 ];
 export const defaultCarUrl = car => `http://${HOST}:${car.port}`;
 
