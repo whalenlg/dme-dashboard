@@ -269,7 +269,7 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
   const romSel = (active && !runPairs && run?.opts?.roms) || rom || onePair || romInfo?.default || { dme:'', klr:'' };
   const romPreset = romInfo?.presets?.find(p => p.dme === romSel.dme && p.klr === romSel.klr);
   // the picked pair's log folder, and the ones there are, for FQS ANALYSIS
-  const pickFolder = na && !multi ? romStem(romSel.dme || '944NA_DME_28pin.mem').replace(/[^A-Za-z0-9_.+-]/g, '_').replace(/^\./, '_')
+  const pickFolder = na && !multi ? romStem(romSel.dme || '944NA_Rogue88_28pin.mem').replace(/[^A-Za-z0-9_.+-]/g, '_').replace(/^\./, '_')
     : multi ? pairList[0] : (romPreset?.folder ?? romFolder(romSel.dme, romSel.klr));
   const fqsFolder = fqsRom ?? pickFolder;
   const folders = [...new Set([pickFolder, ...(info?.romFolders ?? [])])];
