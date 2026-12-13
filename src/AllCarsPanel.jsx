@@ -67,7 +67,8 @@ function setupsOf(info, car, saved) {
   const r = info?.roms;
   if (!r) return [];
   const presets = r.presets ?? [];
-  const out = presets.filter(p => !p.custom).map(p => ({ key: `pair:${p.folder}`, name: p.name.replace(/ \(.*\)$/, ''), title: [p.dme, p.klr].filter(Boolean).join(' + '), pair: p.folder }));
+  const out = presets.filter(p => !p.custom).map(p => ({ key: `pair:${p.folder}`, name: p.name.replace(/ \(.*\)$/, ''), title: [p.dme, p.klr].filter(Boolean).join(' + '), pair: p.folder,
+                                                          roms: { dme: p.dme, klr: p.klr } }));
   const add = (name, title, roms, extra = {}, setup = null) => {
     const key = `rom:${roms.dme}+${roms.klr ?? ''}`;
     const dup = out.find(x => x.key === key || (x.pair && x.title === title));
@@ -139,9 +140,10 @@ function CarBox({ car, prefs, setPrefs, opts, locked, onOpen, report }) {
   const wrongCar = ready && (info.variant ?? '951') !== car.id;
 
   // the runs this car adds to the queue: one for its ticked built-in pairs (side by side), one per other setup
+  // (the lite package runs one setup at a time: a run for each, built-in ones too)
   const chosen = setups.filter(s => setupKeys.includes(s.key));
-  const pairs = chosen.filter(s => s.pair);
-  const singles = chosen.filter(s => !s.pair);
+  const pairs = lite ? [] : chosen.filter(s => s.pair);
+  const singles = lite ? chosen : chosen.filter(s => !s.pair);
   const nRuns = (pairs.length ? 1 : 0) + singles.length;
   const nSims = lite ? 1 : (opts.vl ? 1 : 0) + (opts.iv ? 1 : 0);
   // a rough estimate: each picked test once per setup and simulator, shared by the workers
