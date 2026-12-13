@@ -49,14 +49,15 @@ function useLiveBridges(currentUrl) {
   return up;
 }
 
-// Move this tab to another bridge's live page
-function goToBridge(url, currentUrl) {
+// Another bridge's live page: that bridge's own /?live when this page is
+// served by a bridge; otherwise this page connected to it (?live=<url>)
+function bridgeHref(url, currentUrl) {
   const here = window.location.origin;
   const servedByBridge = (() => { try { return new URL(currentUrl).origin === here; } catch { return false; } })();
-  if (servedByBridge) { window.location.href = `${url}/?live`; return; }
+  if (servedByBridge) return `${url}/?live`;
   const q = new URLSearchParams(window.location.search);
   q.set('live', url);
-  window.location.search = q.toString();
+  return `${window.location.pathname}?${q}`;
 }
 
 // The title with its ▶: when other cars' bridges are up, ▶ opens a list of
@@ -79,7 +80,7 @@ export default function CarPicker({ car, liveUrl }) {
   return (
     <span ref={ref} style={{ position:'relative' }}>
       <span role="button" tabIndex={0} aria-haspopup="menu" aria-expanded={open}
-            title="Move to another car's live simulator (the bridges running now)"
+            title="Another car's live simulator (the bridges running now): click to move this tab, ↗ for a new tab"
             onClick={() => setOpen(o => !o)}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o); } }}
             style={{ cursor:'pointer', display:'inline-block', width:'1.1em' }}>{open ? '▼' : '▶'}</span>
@@ -88,14 +89,23 @@ export default function CarPicker({ car, liveUrl }) {
         <div role="menu" style={{ position:'absolute', top:'100%', left:0, marginTop:'4px', zIndex:1000,
                                   background:'#030803', border:'1px solid #3a5a3a', padding:'3px 0',
                                   whiteSpace:'nowrap', textAlign:'left', boxShadow:'0 4px 12px #000a' }}>
-          {others.map(b => (
-            <div key={b.id} role="menuitem" tabIndex={0}
-                 onClick={() => goToBridge(b.url, liveUrl)}
-                 onKeyDown={e => { if (e.key === 'Enter') goToBridge(b.url, liveUrl); }}
-                 onMouseEnter={e => { e.currentTarget.style.background = '#0d4a0d'; }}
-                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-                 style={{ padding:'4px 12px', cursor:'pointer' }}>▶ {CAR_TITLES[b.id]}</div>
-          ))}
+          {others.map(b => {
+            const href = bridgeHref(b.url, liveUrl);
+            // links: a click moves this tab; ⌘/Ctrl-click, middle-click or
+            // the right-click menu open it in a new tab or window, and ↗
+            // opens a new tab
+            return (
+              <div key={b.id} role="menuitem" style={{ display:'flex', alignItems:'center' }}
+                   onMouseEnter={e => { e.currentTarget.style.background = '#0d4a0d'; }}
+                   onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+                <a href={href} style={{ padding:'4px 8px 4px 12px', color:'inherit', textDecoration:'none', flex:1 }}>
+                  ▶ {CAR_TITLES[b.id]}</a>
+                <a href={href} target="_blank" rel="noopener" title={`Open ${CAR_TITLES[b.id]} in a new tab`}
+                   onClick={() => setOpen(false)}
+                   style={{ padding:'4px 12px 4px 8px', color:'#88bb88', textDecoration:'none' }}>↗</a>
+              </div>
+            );
+          })}
         </div>
       )}
     </span>
