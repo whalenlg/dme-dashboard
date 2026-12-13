@@ -68,18 +68,26 @@ function setupsOf(info, car, saved) {
   if (!r) return [];
   const presets = r.presets ?? [];
   const out = presets.filter(p => !p.custom).map(p => ({ key: `pair:${p.folder}`, name: p.name.replace(/ \(.*\)$/, ''), title: [p.dme, p.klr].filter(Boolean).join(' + '), pair: p.folder }));
-  const add = (name, title, roms, extra = {}) => {
+  const add = (name, title, roms, extra = {}, setup = null) => {
     const key = `rom:${roms.dme}+${roms.klr ?? ''}`;
-    if (!out.some(x => x.key === key || (x.pair && x.title === title))) out.push({ key, name, title, roms, ...extra });
+    const dup = out.find(x => x.key === key || (x.pair && x.title === title));
+    if (!dup) { out.push({ key, name, title, roms, ...extra }); return; }
+    // a saved setup on the same image(s) as one already listed is the same
+    // run (the same log folder): named on that entry, so it isn't lost
+    if (setup && !(dup.setups ?? []).includes(setup)) {
+      dup.setups = [...(dup.setups ?? []), setup];
+      dup.name = `${dup.name.replace(/ \(.*\)$/, '')} (${dup.setups.join(', ')})`;
+      dup.title = `${dup.title.replace(/ · setups? .*$/, '')} · setup${dup.setups.length > 1 ? 's' : ''} ${dup.setups.join(', ')}: the same image${roms.klr ? 's' : ''}, the same run`;
+    }
   };
-  for (const p of presets.filter(p => p.custom)) add(p.name, [p.dme, p.klr].filter(Boolean).join(' + '), { dme: p.dme, klr: p.klr });
+  for (const p of presets.filter(p => p.custom)) add(p.name, [p.dme, p.klr].filter(Boolean).join(' + '), { dme: p.dme, klr: p.klr }, {}, p.name.replace(/ \(setup\)$/, ''));
   if (car.id !== '951') {
     const own = CAR_IMAGES[car.id];
     if (!presets.some(p => !p.custom))
       for (const i of r.images?.dme ?? [])
         if (i.name === r.default?.dme || own?.test(i.name))
           add(i.name.replace(/\.mem$/i, ''), i.name, { dme: i.name }, { isDefault: i.name === r.default?.dme });
-    for (const x of saved ?? []) if (x.ok !== false && !x.builtin) add(`${x.name} (setup)`, x.dme, { dme: x.dme });
+    for (const x of saved ?? []) if (x.ok !== false && !x.builtin) add(`${x.name} (setup)`, x.dme, { dme: x.dme }, {}, x.name);
   } else if (!out.length && r.default?.dme) add('default pair', [r.default.dme, r.default.klr].filter(Boolean).join(' + '), { dme: r.default.dme, klr: r.default.klr }, { isDefault: true });
   return out;
 }
@@ -100,8 +108,12 @@ function CarBox({ car, prefs, setPrefs, opts, locked, onOpen, report }) {
   useEffect(() => {
     if (!ok || car.id === '951') return;
     let gone = false;
-    fetch(`${url}/setups`).then(r => (r.ok ? r.json() : [])).then(j => { if (!gone) setSaved(Array.isArray(j) ? j : []); }, () => {});
-    return () => { gone = true; };
+    // again whenever this window comes back to the front: a setup saved
+    // in the car's own dashboard window then shows here
+    const load = () => fetch(`${url}/setups`).then(r => (r.ok ? r.json() : [])).then(j => { if (!gone) setSaved(Array.isArray(j) ? j : []); }, () => {});
+    load();
+    window.addEventListener('focus', load);
+    return () => { gone = true; window.removeEventListener('focus', load); };
   }, [ok, url, car.id]);
   const setups = useMemo(() => setupsOf(info, car, saved), [info, car, saved]);
   const [open, setOpen] = useState({});
