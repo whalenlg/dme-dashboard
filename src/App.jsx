@@ -24,21 +24,12 @@ import { useSimVersion, versionLabel } from "./version.js";
 import { parseHeaderLine, formatWarning, headerLabel } from "./logFormat.js";
 import LogList from "./LogList.jsx";
 import CarPicker from "./CarPicker.jsx";
+import { SAMPLE_LOGS, logCarOf } from "./samples.js";
 import CompareLogsPanel from "./CompareLogs.jsx";
 import { thin, extent, inRange } from "./thin.js";
 import { CursorContext, CursorLine } from "./cursor.jsx";
 import { useZoom, zoomHandlers, ZoomBox, DragArea, ZoomBar } from "./zoom.jsx";
 
-// Sample log the deployed build opens when the page is loaded without
-// ?log= or ?live. import.meta.glob (rather than a plain import) keeps the
-// build working if the file is ever removed: the URL is then undefined.
-// The file is stored as .txt because the gh-pages branch's .gitignore has
-// *.log, so `npm run deploy` would silently leave a .log asset out.
-const SAMPLE_LOG_NAME = 'ramp_to_6000_knock.dash.log';
-const SAMPLE_LOG_URL = import.meta.env.PROD
-  ? import.meta.glob('./assets/sample_logs/*.dash.txt',
-      { query: '?url', import: 'default', eager: true })['./assets/sample_logs/ramp_to_6000_knock.dash.txt']
-  : undefined;
 
 // ─────────────────────────────────────────────────────────────────
 //  GROUP COLOUR MAP
@@ -1021,6 +1012,7 @@ export default function DMEDashboard() {
   const [tooltip, setTooltip]   = useState(null);
   const [showLog, setShowLog]   = useState(true);
   const [naLog, setNaLog]       = useState(false);   // the loaded log is a 944 NA's (no KLR)
+  const [logCar, setLogCar]     = useState('951');   // the loaded log's car (logCarOf)
   const [playing, setPlaying]   = useState(false);
   const [playSpeed, setPlaySpeed] = useState(100); // ms between steps
 
@@ -1071,8 +1063,9 @@ export default function DMEDashboard() {
   // The 944 NA or the E30 (a DME without a KLR: the bridge's --variant na or e30, or a log
   // with NA: lines and no KLR: ones): the KLR tabs have nothing to show
   const noKlr = liveUrl ? live.noKlr : naLog;
-  const e30 = !!liveUrl && live.variant === 'e30';   // the E30 bridge: the 944 NA's layout, its own title
-  const v911 = !!liveUrl && live.variant === '911';   // the 911 Carrera 3.2 bridge: likewise
+  // The E30 or 911 (the bridge's variant, or a log's DME image): the 944 NA's layout, its own title
+  const e30 = liveUrl ? live.variant === 'e30' : logCar === 'e30';
+  const v911 = liveUrl ? live.variant === '911' : logCar === '911';
   const nextSer = useMemo(() => liveUrl ? liveSeries(data.snapshots, klrData.snapshots, live.ign) : [],
                           [liveUrl, data.snapshots, klrData.snapshots, live.ign]);
   // Pulses arrive with nearly every batch but only those before the newest
@@ -1173,7 +1166,9 @@ export default function DMEDashboard() {
     const dme = parseLog(text);
     const klr = parseKLRLog(text);
     // A 944 NA log (dme_na: no KLR) has NA: [SPARK] lines and no KLR: lines
-    setNaLog(/^NA: \[/m.test(text) && !/^KLR: \[/m.test(text));
+    const na = /^NA: \[/m.test(text) && !/^KLR: \[/m.test(text);
+    setNaLog(na);
+    setLogCar(logCarOf(text, na));
     setData(dme);
     setKlrData(klr);
     setZoom(null);
@@ -1207,8 +1202,10 @@ export default function DMEDashboard() {
     const params = new URLSearchParams(window.location.search);
     const logParam = params.get('log');
     if (logParam) loadLogUrl(logParam, logParam.split('/').pop());
-    else if (SAMPLE_LOG_URL && !params.has('live'))
-      loadLogUrl(SAMPLE_LOG_URL, SAMPLE_LOG_NAME, `${SAMPLE_LOG_NAME} (sample)`);
+    else if (!params.has('live')) {
+      const s = SAMPLE_LOGS[params.get('car')] ?? SAMPLE_LOGS['951'];
+      if (s) loadLogUrl(s.url, s.name, `${s.name} (sample)`);
+    }
   }, [loadLogUrl]);
 
   // Only simulator .dash.log files can be loaded from disk (picked or dropped).
