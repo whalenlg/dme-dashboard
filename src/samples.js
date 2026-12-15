@@ -4,7 +4,7 @@
 
 // Sample logs the deployed build opens when the page is loaded without
 // ?log= or ?live: one per car (?car=na, e30 or 911; the 951's by default),
-// the same closed-loop ramp on each car's stock image, so the published
+// the same closed-loop ramp (cl_ramp_to_4500) on each car's stock image, so the published
 // page can show every car's view without a bridge. The title's car picker
 // lists them (CarPicker.jsx). import.meta.glob (rather than a plain import)
 // keeps the build working if a file is ever removed: its URL is then
@@ -15,10 +15,10 @@ const SAMPLE_FILES = import.meta.env.PROD
   ? import.meta.glob('./assets/sample_logs/*.dash.txt', { query: '?url', import: 'default', eager: true })
   : {};
 export const SAMPLE_LOGS = Object.fromEntries(Object.entries({
-  '951': 'ramp_to_6000_knock',
-  na:    'na_cl_ramp_to_6000',
-  e30:   'e30_cl_ramp_to_6000',
-  '911': '911_cl_ramp_to_6000',
+  '951': '951_cl_ramp_to_4500',
+  na:    'na_cl_ramp_to_4500',
+  e30:   'e30_cl_ramp_to_4500',
+  '911': '911_cl_ramp_to_4500',
 }).map(([car, test]) => [car, { name: `${test}.dash.log`, url: SAMPLE_FILES[`./assets/sample_logs/${test}.dash.txt`] }])
   .filter(([, s]) => s.url));
 
