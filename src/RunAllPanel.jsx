@@ -10,6 +10,7 @@ import CategoryReport from "./CategoryReport.jsx";
 import { REPORT_CATS } from "./reports.js";
 import { SetupPicker } from "./newSetup.jsx";
 import { useRegressHosts, usableThreads, romFolder, romStem } from "./runAll.js";
+import { ReplayAddButton } from "./ReplayAdd.jsx";
 
 // ─────────────────────────────────────────────────────────────────
 //  RUN REGRESSIONS: the regression suite from the dashboard
@@ -925,6 +926,9 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
                       </div>
                     </div>
                   ))}
+                  {/* the Log replay group: add a recorded log as a replay test (developer install, 951) */}
+                  {g.anchor === 'tests-log-replay' && info?.replayAdd &&
+                    <ReplayAddButton url={url} presets={romInfo?.presets} locked={locked || !!run?.running} onAdded={() => refresh?.()} />}
                 </div>}
               </div>
             );
