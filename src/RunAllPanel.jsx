@@ -830,7 +830,7 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
             return (
               <div key={g.name} style={{borderTop:`1px solid ${C.border}`,padding:'4px 0'}}>
                 <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
-                  <input type="checkbox" checked={n === names.length} disabled={locked}
+                  <input type="checkbox" checked={names.length > 0 && n === names.length} disabled={locked || !names.length}
                     ref={el => { if (el) el.indeterminate = n > 0 && n < names.length; }}
                     onChange={()=>toggle(names)} title="Pick or drop the whole group" />
                   <span style={{cursor:'pointer',color:C.textBright,width:'400px',flexShrink:0}} onClick={()=>setOpen(o => ({...o, [g.name]: !isOpen}))}>
@@ -901,9 +901,10 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
                       </div>
                     </div>
                   ))}
-                  {/* the Log replay group: add a recorded log as a replay test (developer install, 951) */}
+                  {/* the Log replay group: add a recorded log as a replay test (the 951: the developer install,
+                      or a lite package with the replay model; there the group starts empty) */}
                   {g.anchor === 'tests-log-replay' && info?.replayAdd &&
-                    <ReplayAddButton url={url} presets={romInfo?.presets} locked={locked || !!run?.running} onAdded={() => refresh?.()} />}
+                    <ReplayAddButton url={url} presets={romInfo?.presets} lite={lite} locked={locked || !!run?.running} onAdded={() => refresh?.()} />}
                 </div>}
               </div>
             );

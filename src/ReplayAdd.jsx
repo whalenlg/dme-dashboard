@@ -2,7 +2,8 @@ import { useState } from "react";
 
 // ─────────────────────────────────────────────────────────────────
 //  ADD REPLAY: on the Log replay group's line in RUN REGRESSIONS, when it
-//  is expanded (developer install, 951). Adds a recorded car log (an ftech9
+//  is expanded (the 951: the developer install, or a lite package with the
+//  replay model; lite: the package's own data/ folder). Adds a recorded car log (an ftech9
 //  .xlsx) as a log-replay test: the log, the car's DME and KLR images (its
 //  own files, or a DME + KLR pair from the ROM pair list), its injectors
 //  (cc/min at 3 bar), its fuel pressure regulator (bar) and the window to
@@ -33,7 +34,9 @@ async function base64Of(file) {
 // presets: GET /runall's roms.presets ({name, dme, klr, folder, custom});
 // locked: a run is going (the bridge refuses then: adding edits the runners);
 // onAdded(name): after the bridge added it (refresh the test list)
-export function ReplayAddButton({ url, presets, locked, onAdded }) {
+export function ReplayAddButton({ url, presets, locked, onAdded, lite = false }) {
+  // where the bridge keeps the tests: $DMEKLR_TMP, which run_lite.sh sets to the package's data/
+  const where = lite ? "this computer (the package's data/replay_tests)" : 'this machine ($DMEKLR_TMP/replay_tests), not in git';
   const [open, setOpen] = useState(false);
   const pairs = (presets ?? []).filter(p => p.dme && p.klr);
   const [form, setForm] = useState({ file: null, src: 'files', dmeFile: null, klrFile: null, setup: '',
@@ -76,7 +79,7 @@ export function ReplayAddButton({ url, presets, locked, onAdded }) {
       <div style={{padding:'3px 0'}}>
         <button style={btn(false)} disabled={locked} onClick={() => setOpen(true)}
           title={locked ? 'Once the run has finished'
-            : "Add a recorded car log (ftech9 .xlsx) as a replay test, on the car's own ROM images; kept on this machine, not in git"}>＋ ADD REPLAY…</button>
+            : `Add a recorded car log (ftech9 .xlsx) as a replay test, on the car's own ROM images; kept on ${where}`}>＋ ADD REPLAY…</button>
         {msg?.ok && <span style={{marginLeft:'8px',fontSize:'10px',color:C.textBright}}>{msg.text}</span>}
       </div>
     );
@@ -140,7 +143,7 @@ export function ReplayAddButton({ url, presets, locked, onAdded }) {
           style={{...inp,flex:1,...(nameOk ? {} : { borderColor:C.red })}} onChange={e => set('name', e.target.value.trim())} />
       </label>
       <div style={{fontSize:'9px',color:C.grey}}>
-        The test, its log and images are kept on this machine ($DMEKLR_TMP/replay_tests), not in git, and run here only (never on a regression host).
+        The test, its log and images are kept on {where}, and run here only (never on a regression host).
       </div>
       <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
         <button style={btn(ok && !busy)} disabled={!ok || busy || locked} onClick={add}>{busy ? 'ADDING…' : 'ADD TEST'}</button>
