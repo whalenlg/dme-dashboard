@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { REPORT_CATS, fmtAge, stateLabel, compareTables } from "./reports.js";
+import { VerdictBoxes, VerdictLinesRow, AnalyzeButton, AnalyzeFailures } from "./FailureTools.jsx";
+import { useVerdictFilter } from "./failureFilter.js";
 
 // ─────────────────────────────────────────────────────────────────
 //  The test-group reports (in RUN REGRESSIONS): one button per group,
@@ -92,7 +94,7 @@ function CurveChart({ title, unit, idx, rows, hot, setHot }) {
 // under each column a cell per table. Where the tables disagree the cells
 // are marked; numbers within 1 % of each other, and a missing value (no
 // log there), don't count as a difference.
-export function CompareTable({ tables, cols, now, onlyDiff, hot, setHot }) {
+export function CompareTable({ tables, cols, now, onlyDiff, hot, setHot, keep = () => true }) {
   const th = { padding:'2px 8px 2px 0', color:C.grey, fontWeight:'normal', textAlign:'right', whiteSpace:'nowrap' };
   const td = { padding:'2px 8px 2px 0', textAlign:'right', whiteSpace:'nowrap' };
   const tests = [...new Set(tables.flatMap(t => t.rows.map(x => x.test)))];
@@ -122,7 +124,8 @@ export function CompareTable({ tables, cols, now, onlyDiff, hot, setHot }) {
     }
     return new Set(v.map(String)).size > 1;
   };
-  const shown = tests.filter(t => !onlyDiff || ccols.some(cc => differs(cc, t)));
+  const shown = tests.filter(t => (!onlyDiff || ccols.some(cc => differs(cc, t)))
+    && tables.some(tb => rowOf[tb.key][t] && keep(rowOf[tb.key][t])));
   const sep = { borderLeft:`1px solid ${C.border}`, paddingLeft:'8px' };
   return (
     <div style={{overflowX:'auto',marginTop:'10px'}}>
@@ -170,6 +173,8 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
   const [hot, setHot] = useState(null);        // the test hovered in the table or chart
   const [cmp, setCmp] = useState(false);       // COMPARE ROMS: the tables side by side in one
   const [onlyDiff, setOnlyDiff] = useState(false);
+  const [analyze, setAnalyze] = useState(false);   // ANALYZE FAILURES open
+  const vf = useVerdictFilter();
   const order = pick ? folders.filter(f => pick.has(f)) : [];
 
   const load = async (o = {}) => {
@@ -227,6 +232,8 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
           onClick={() => setCmp(v => !v)}>{comparing ? 'SEPARATE TABLES' : 'COMPARE ROMS'}</button>
         {comparing && <label style={{display:'flex',alignItems:'center',gap:'4px',cursor:'pointer'}}>
           <input type="checkbox" checked={onlyDiff} onChange={e => setOnlyDiff(e.target.checked)} />only tests that differ</label>}
+        <VerdictBoxes vf={vf} />
+        {meta?.anchor && <AnalyzeButton open={analyze} setOpen={setAnalyze} btn={btn} />}
         <button style={{...btn('s', res?.loading),marginLeft:'auto',padding:'2px 8px',fontSize:'9px'}}
           disabled={!!res?.loading} onClick={() => load()}>REFRESH</button>
       </div>
@@ -245,13 +252,15 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
         {res.missing?.length > 0 && <span style={{color:C.amber}}> · no logs in {res.missing.join(', ')}</span>}
       </div>}
 
-      {!res?.loading && comparing && <CompareTable tables={tables} cols={cols} now={now} onlyDiff={onlyDiff} hot={hot} setHot={setHot} />}
+      {analyze && meta?.anchor && <AnalyzeFailures url={url} anchor={meta.anchor} roms={order} sim={sim} keep={vf.keep} stamp={res?.at} />}
+      {!res?.loading && comparing && <CompareTable tables={tables} cols={cols} now={now} onlyDiff={onlyDiff} hot={hot} setHot={setHot} keep={vf.keep} />}
       {!res?.loading && !comparing && roms.map(r => r.sides.map(sd => (
         <div key={`${r.rom}/${sd.sim}`} style={{marginTop:'10px'}}>
           <div style={{color:C.textBright,fontSize:'10px',letterSpacing:'.1em'}}>
             {r.rom} <span style={{color:C.textDim,letterSpacing:0}}>
               · {sd.sim === 'verilator' ? 'Verilator' : 'iverilog'} · {sd.images?.DME ?? '?'} + {sd.images?.KLR ?? '?'}
               {!sd.run_known && <span style={{color:C.grey}} title="The bridge hasn't run tests since it started: which run a log is from comes from the folder's validation.log"> · run state from the folder</span>}</span></div>
+          {vf.on && !sd.rows.some(vf.keep) ? <div style={{color:C.grey,fontSize:'10px'}}>no rows with the ticked verdicts</div> :
           <div style={{overflowX:'auto'}}>
             <table style={{borderCollapse:'collapse',fontSize:'10px',color:C.textDim,marginTop:'2px'}}>
               <thead><tr style={{borderBottom:`1px solid ${C.border}`}}>
@@ -262,7 +271,7 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
                 {cols.map(c => <th key={c.key} style={th} title={c.title}>{c.label}{c.unit ? ` ${c.unit}` : ''}</th>)}
               </tr></thead>
               <tbody>
-                {sd.rows.map(x => {
+                {sd.rows.filter(vf.keep).map(x => {
                   const [sl, sc] = stateLabel(x);
                   const old = x.run === 'older' || (x.mtime && x.state !== 'done' && x.state !== 'running');
                   const age = x.mtime ? now - x.mtime : null;
@@ -287,6 +296,7 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
                           {fmtVal(v, c)}{ck && <span style={{color:ck.c}}> {ck.s}</span>}</td>;
                       })}
                     </tr>,
+                    vf.on && <VerdictLinesRow key={`${x.test}-why`} x={x} cols={cols.length + 3} opacity={old ? 0.62 : 1} />,
                     x.note && <tr key={`${x.test}-note`} style={{opacity: old ? 0.62 : 1}}>
                       <td />
                       <td colSpan={cols.length + 3} style={{...td,textAlign:'left',color:C.amber}}>{x.note}</td></tr>,
@@ -298,7 +308,7 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
                 })}
               </tbody>
             </table>
-          </div>
+          </div>}
           {sd.rows.some(x => x.curve?.length) && <div style={{display:'flex',gap:'16px',flexWrap:'wrap',marginTop:'8px'}}>
             <CurveChart title="TIMING ADVANCE (°) AGAINST RPM" unit="°" idx={1} rows={sd.rows} hot={hot} setHot={setHot} />
             <CurveChart title="DWELL (HALF-TEETH) AGAINST RPM" unit="" idx={2} rows={sd.rows} hot={hot} setHot={setHot} />
@@ -311,7 +321,8 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
         what it is. ✓ ⚠ ✗ are the validator's own checks of that value. Rows from an older run are dimmed, with their age in
         amber. The verdict is validate_dash_log.py on the log now; * marks one the run logged differently. Hover a row for
         the validator's detail line; click a test to open its log. The same from the command line:
-        dme_klr/regression_report.py {cat}.</div>}
+        dme_klr/regression_report.py {cat}. "show failures" / "show warnings" keep only those rows, each with the
+        validator's lines under it; ANALYZE FAILURES compares the folders' ROM tables with the images they were made from.</div>}
     </div>
   );
 }

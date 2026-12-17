@@ -4,7 +4,7 @@
 // row's log is described.
 
 export const REPORT_CATS = [
-  { cat: 'idle', anchor: 'tests-idle', label: 'IDLE', title: 'Idle tests next to warm_idle_5s: settled rpm, fuel, dwell, idle valve and its integral, the sensor readback' },
+  { cat: 'idle', anchor: 'tests-idle', label: 'IDLE', title: 'Idle tests next to warm_idle_5s: settled rpm (the bench holds 840), fuel, dwell, the ROM\'s idle speed target, the idle valve integral, the sensor readback' },
   { cat: 'closed_loop', anchor: 'tests-closed-loop-drive-cycles', label: 'CLOSED LOOP', title: 'Closed-loop drive cycles: rpm target and reached, fuel, O2 and lambda integrator swing, dwell cap, overrun cut and re-entry, serial DONE lines, a row per condition-cycle phase' },
   { cat: 'open_loop', anchor: 'tests-open-loop-rpm-sweeps-ignition-and-idle-valve', label: 'OPEN LOOP', title: 'Open-loop RPM sweeps, ignition and idle valve: rpm, fuel, timing and dwell at the top against the dwell cap, cold idle valve, load droop; timing and dwell against rpm' },
   { cat: 'knock', anchor: 'tests-knock', label: 'KNOCK', title: 'Knock tests: pulses injected and detected, per-cylinder retard peak and end, boost pulled, the blink code and when it set' },

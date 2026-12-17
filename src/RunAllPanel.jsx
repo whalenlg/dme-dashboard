@@ -7,6 +7,7 @@ import InstallTestsPanel from "./InstallTestsPanel.jsx";
 import RomVariants from "./RomVariants.jsx";
 import RegionCat from "./RegionCat.jsx";
 import CategoryReport from "./CategoryReport.jsx";
+import FqsReport from "./FqsReport.jsx";
 import { REPORT_CATS } from "./reports.js";
 import { SetupPicker } from "./newSetup.jsx";
 import { useRegressHosts, usableThreads, romFolder, romStem } from "./runAll.js";
@@ -177,8 +178,6 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
   }, [na, romInfo]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useState({});              // group name → expanded
   const [showOut, setShowOut] = useState(false);
-  const [fqs, setFqs] = useState(null);              // null = closed; {loading} | {text, at, ...} | {error}
-  const [fqsRom, setFqsRom] = useState(null);        // the FQS analysis' ROM folder; null = the picked pair's
   const [variants, setVariants] = useState(false);    // the ROM VARIANTS view is open
   const pop = usePopouts();                            // the group reports' windows (REPORT_CATS), report_<cat> → window
   // the reports draw into their windows from here: close them with the panel
@@ -272,7 +271,6 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
   // the picked pair's log folder, and the ones there are, for FQS ANALYSIS
   const pickFolder = na && !multi ? romStem(romSel.dme || '944NA_Rogue88_28pin.mem').replace(/[^A-Za-z0-9_.+-]/g, '_').replace(/^\./, '_')
     : multi ? pairList[0] : (romPreset?.folder ?? romFolder(romSel.dme, romSel.klr));
-  const fqsFolder = fqsRom ?? pickFolder;
   const folders = [...new Set([pickFolder, ...(info?.romFolders ?? [])])];
   const noPair = !na && !lite && !!romInfo && !rom && !pairList.length;
   const start = async () => {
@@ -293,13 +291,6 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
       else setBusy(null);
     } catch (e) { alertLine(setBusy, `couldn't start: ${e.message}`); }
     refresh();
-  };
-  const loadFqs = async rom => {
-    setFqs(f => ({ ...(f ?? {}), loading: true }));
-    try {
-      const r = await fetch(`${url}/runall/fqs?rom=${encodeURIComponent(rom ?? fqsFolder)}`);
-      setFqs(r.ok ? await r.json() : { error: `${r.status} ${await r.text()}` });
-    } catch (e) { setFqs({ error: e.message }); }
   };
   // ── Changing the run as it goes ───────────────────────────
   // threads: tests at a time here ('local') or on a regression host
@@ -490,23 +481,6 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
   if (page === 'installer') return <InstallTestsPanel url={url} state={state} onBack={() => setPage('regressions')} onClose={onClose} />;
   const irDone = (ir?.tests ?? []).filter(t => !['queued', 'running'].includes(t.state)).length;
 
-  const fqsView = fqs && (<div style={{marginTop:'10px',borderTop:`1px solid ${C.border}`,paddingTop:'8px'}}>
-    <div style={{display:'flex',alignItems:'center',gap:'10px',fontSize:'10px',color:C.textDim}}>
-      <span style={{color:C.textBright,letterSpacing:'.15em',fontSize:'9px'}}>FQS ANALYSIS</span>
-      <span>{fqs.loading ? 'running fqs_analysis.py…' : fqs.error ? <span style={{color:C.red}}>{fqs.error}</span>
-        : `fqs_analysis.py on the ${fqs.rom ?? fqsFolder} logs as of ${new Date(fqs.at).toLocaleTimeString()}${fqs.exit ? ` (exit ${fqs.exit})` : ''}`}</span>
-      <label style={{display:'flex',alignItems:'center',gap:'5px'}} title={na ? 'Whose logs: each DME image\'s runs are in its own folder, tmp/dme_na/<folder>' : 'Whose logs: each ROM pair\'s runs are in its own folder, tmp/dme_klr/<folder>'}>ROM folder
-        <select value={fqsFolder} disabled={fqs.loading} style={{...inp,fontSize:'10px',padding:'1px 4px'}}
-          onChange={e => { setFqsRom(e.target.value); loadFqs(e.target.value); }}>
-          {folders.map(f => <option key={f} value={f}>{f}</option>)}
-        </select></label>
-      {active && <span style={{color:C.amber}}>a run is going: tests not done yet show their older logs or none</span>}
-      <button style={{...btn('s', fqs.loading),marginLeft:'auto',padding:'2px 8px',fontSize:'9px'}} disabled={fqs.loading}
-        onClick={() => loadFqs()}>REFRESH</button>
-    </div>
-    {fqs.text != null && <pre style={{background:'#030803',border:`1px solid ${C.border}`,color:'#00cc66',fontSize:'10px',padding:'8px',
-                                      maxHeight:'480px',overflow:'auto',whiteSpace:'pre',lineHeight:1.35,margin:'6px 0 0'}}>{fqs.text}</pre>}
-  </div>);
 
   // a group's report button, on its line: greyed while the run has its tests
   // still to finish; the report opens in a window of its own (popouts.js)
@@ -514,9 +488,9 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
   const winOf = r => pop.wins[`report_${r.cat}`];
   const openReport = r => {
     if (winOf(r)) { pop.close(`report_${r.cat}`); return; }
-    if (pop.open(`report_${r.cat}`, `${r.label} REPORT — DME 951 regressions`, 1400, 900) && r.cat === 'fqs') loadFqs();
+    pop.open(`report_${r.cat}`, `${r.label} REPORT — DME 951 regressions`, 1400, 900);
   };
-  const reportView = cat => cat === 'fqs' ? fqsView
+  const reportView = cat => cat === 'fqs' ? <FqsReport url={url} folders={folders} active={active} btn={btn} na={na} />
     : cat === 'region' ? <RegionCat url={url} folders={folders} active={active} btn={btn} inp={inp} />
     : <CategoryReport key={cat} url={url} cat={cat} folders={folders} active={active} btn={btn} inp={inp} />;
 
