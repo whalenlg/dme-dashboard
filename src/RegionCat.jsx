@@ -238,7 +238,8 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
         {res.missing?.length > 0 && <span style={{color:C.amber}}> · no logs in {res.missing.join(', ')}</span>}
       </div>}
 
-      {analyze && <AnalyzeFailures url={url} anchor="tests-region-and-altitude" roms={order} sim={sim} keep={vf.keep} stamp={res?.at} />}
+      {analyze && <AnalyzeFailures url={url} anchor="tests-region-and-altitude" roms={order} sim={sim} keep={vf.keep} stamp={res?.at}
+                                  onChange={() => load()} btn={btn} />}
       {!res?.loading && comparing && <CompareTable tables={tables} cols={CMP_COLS} now={res.now ?? res.at / 1000}
                                                     onlyDiff={onlyDiff} hot={hot} setHot={setHot} keep={vf.keep} />}
       {!res?.loading && !comparing && roms.map(r => r.sides.map(sd => (

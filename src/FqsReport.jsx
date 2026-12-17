@@ -75,7 +75,7 @@ export default function FqsReport({ url, folders, active, btn, na }) {
         {empty.length > 0 && <span style={{color:C.grey}}> · no FQS logs in {empty.join(', ')}</span>}
         {blocks.length === 0 && <span style={{color:C.amber}}> · no folder has FQS logs yet: run the "Fuel quality sweeps" group first</span>}</div>}
       {(vf.on || analyze) && <AnalyzeFailures url={url} anchor={ANCHOR} roms={order} sim="verilator" keep={vf.keep}
-                                              onlyRows={!analyze} stamp={at} />}
+                                              onlyRows={!analyze} stamp={at} onChange={() => load(shown)} btn={btn} />}
       {blocks.map(f => { const x = res[f] ?? { loading: true };
         return (
           <div key={f} style={{marginTop:'10px'}}>
