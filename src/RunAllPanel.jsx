@@ -11,7 +11,7 @@ import FqsReport from "./FqsReport.jsx";
 import { REPORT_CATS } from "./reports.js";
 import { SetupPicker } from "./newSetup.jsx";
 import { useRegressHosts, usableThreads, romFolder, romStem } from "./runAll.js";
-import { ReplayAddButton } from "./ReplayAdd.jsx";
+import { ReplayAddButton, ReplayRemoveButton } from "./ReplayAdd.jsx";
 
 // ─────────────────────────────────────────────────────────────────
 //  RUN REGRESSIONS: the regression suite from the dashboard
@@ -895,6 +895,7 @@ export default function RunAllPanel({ url, state, onClose, onAllCars, closeLabel
                       {!lite && <span style={{width:'58px',flexShrink:0,textAlign:'right',color:C.amber,fontSize:'10px',lineHeight:'16px'}}
                         title={dbgTests.includes(t.name) ? diskTitle(t.name) : undefined}>
                         {dbgTests.includes(t.name) && info?.ivDisk ? (diskOf(t.name) != null ? `~${fmtSize(diskOf(t.name))}` : '?') : ''}</span>}
+                      {t.disk && <ReplayRemoveButton url={url} name={t.name} locked={locked || !!run?.running} onRemoved={() => refresh?.()} />}
                       <div style={{flex:1,display:'flex',flexDirection:'column'}}>
                         {suiteKeys.filter(k => suites[k].tests[t.name]).map(k => testRow(t.name, suites[k]))}
                       </div>
