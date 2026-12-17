@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { VerdictBoxes, VerdictLinesRow, AnalyzeButton, AnalyzeFailures } from "./FailureTools.jsx";
+import { useVerdictFilter } from "./failureFilter.js";
 import { fmtAge, stateLabel, compareTables } from "./reports.js";
 import { CompareTable } from "./CategoryReport.jsx";
 
@@ -128,6 +130,8 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
   const [cmp, setCmp] = useState(false);       // COMPARE ROMS: the tables side by side in one
   const [onlyDiff, setOnlyDiff] = useState(false);
   const [hot, setHot] = useState(null);
+  const [analyze, setAnalyze] = useState(false);   // ANALYZE FAILURES open
+  const vf = useVerdictFilter();
   const chartBox = useRef(null);
   // the tooltip's place, relative to the chart box, worked out on hover
   const onHover = h => {
@@ -208,6 +212,8 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
           onClick={() => setCmp(v => !v)}>{comparing ? 'SEPARATE TABLES' : 'COMPARE ROMS'}</button>
         {comparing && <label style={{display:'flex',alignItems:'center',gap:'4px',cursor:'pointer'}}>
           <input type="checkbox" checked={onlyDiff} onChange={e => setOnlyDiff(e.target.checked)} />only settings that differ</label>}
+        <VerdictBoxes vf={vf} />
+        <AnalyzeButton open={analyze} setOpen={setAnalyze} btn={btn} />
         <button style={{...btn('s', res?.loading),marginLeft:'auto',padding:'2px 8px',fontSize:'9px'}}
           disabled={!!res?.loading} onClick={() => load()}>REFRESH</button>
       </div>
@@ -232,13 +238,15 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
         {res.missing?.length > 0 && <span style={{color:C.amber}}> · no logs in {res.missing.join(', ')}</span>}
       </div>}
 
+      {analyze && <AnalyzeFailures url={url} anchor="tests-region-and-altitude" roms={order} sim={sim} keep={vf.keep} stamp={res?.at} />}
       {!res?.loading && comparing && <CompareTable tables={tables} cols={CMP_COLS} now={res.now ?? res.at / 1000}
-                                                    onlyDiff={onlyDiff} hot={hot} setHot={setHot} />}
+                                                    onlyDiff={onlyDiff} hot={hot} setHot={setHot} keep={vf.keep} />}
       {!res?.loading && !comparing && roms.map(r => r.sides.map(sd => (
         <div key={`${r.rom}/${sd.sim}`} style={{marginTop:'10px'}}>
           <div style={{color:C.textBright,fontSize:'10px',letterSpacing:'.1em'}}>
             {r.rom} <span style={{color:C.textDim,letterSpacing:0}}>
               · {sd.sim === 'verilator' ? 'Verilator' : 'iverilog'} · {sd.images?.DME ?? '?'} + {sd.images?.KLR ?? '?'}</span></div>
+          {vf.on && !sd.rows.some(vf.keep) ? <div style={{color:C.grey,fontSize:'10px'}}>no rows with the ticked verdicts</div> :
           <div style={{overflowX:'auto'}}>
             <table style={{borderCollapse:'collapse',fontSize:'10px',color:C.textDim,marginTop:'2px'}}>
               <thead><tr style={{borderBottom:`1px solid ${C.border}`}}>
@@ -256,14 +264,14 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
                 <th style={{...th,textAlign:'left'}} title="validate_dash_log.py on this log now; * where the run logged another">verdict</th>
               </tr></thead>
               <tbody>
-                {sd.rows.map((x, i) => {
+                {sd.rows.filter(vf.keep).map((x, i, shownRows) => {
                   const d = x.delta, e = x.expect ?? {};
-                  const sep = i > 0 && sd.rows[i - 1].family !== x.family;
+                  const sep = i > 0 && shownRows[i - 1].family !== x.family;
                   const ck = k => CHECK[x.checks?.[k]];
                   const [sl, sc] = x.state ? stateLabel(x) : ['', C.grey];
                   const old = x.run === 'older' || (x.mtime && x.state && x.state !== 'done' && x.state !== 'running');
                   const now = res.now ?? res.at / 1000;
-                  return (
+                  return [
                     <tr key={x.test} style={{borderTop: sep ? `1px solid ${C.border2}` : undefined, opacity: old ? 0.62 : 1}}
                         title={[x.detail, x.base_note].filter(Boolean).join('\n') || undefined}>
                       <td style={{...td,textAlign:'left',color:C.text}}>
@@ -289,12 +297,13 @@ export default function RegionCat({ url, folders, active, btn, inp }) {
                       </> : <td colSpan={7} style={{...td,textAlign:'left',color:C.amber}}>{x.note}</td>}
                       <td style={{...td,textAlign:'left',color:VERDICT_COL[x.verdict] ?? C.grey}}
                           title={x.verdict_note ?? undefined}>{x.verdict ?? '—'}{x.verdict_note ? '*' : ''}</td>
-                    </tr>
-                  );
+                    </tr>,
+                    vf.on && <VerdictLinesRow key={`${x.test}-why`} x={x} cols={11} opacity={old ? 0.62 : 1} />,
+                  ];
                 })}
               </tbody>
             </table>
-          </div>
+          </div>}
         </div>
       )))}
 
