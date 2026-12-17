@@ -2,15 +2,14 @@ import { useState } from "react";
 
 // ─────────────────────────────────────────────────────────────────
 //  ADD REPLAY: on the Log replay group's line in RUN REGRESSIONS, when it
-//  is expanded (developer install, 951). Adds a recorded car log (.xlsx) as
-//  a log-replay test: the log, the image setup it ran on (a DME + KLR
-//  pair from the ROM pair list), the car's injectors (cc/min at 3 bar) and
-//  its fuel pressure regulator (bar). POST <bridge>/runall/replays runs
-//  dme_klr/replay/add_replay_test.py, which copies the log into
-//  dme_klr/bench/verilog, adds the test to both suite runners, the Replay
-//  group and the manual, and the group lists it on the next refresh. It
-//  replays the log's first 60 s; edit the test's --start-s / --end-s in
-//  the runners for another window.
+//  is expanded (developer install, 951). Adds a recorded car log (an ftech9
+//  .xlsx) as a log-replay test: the log, the car's DME and KLR images (its
+//  own files, or a DME + KLR pair from the ROM pair list), its injectors
+//  (cc/min at 3 bar), its fuel pressure regulator (bar) and the window to
+//  replay. POST <bridge>/runall/replays runs dme_klr/replay/add_replay_test.py,
+//  which keeps the test on this machine's disk ($DMEKLR_TMP/replay_tests),
+//  not in git; the group lists it on the next refresh, with a ✕ that
+//  removes it (ReplayRemoveButton: DELETE <bridge>/runall/replays/<name>).
 // ─────────────────────────────────────────────────────────────────
 
 const C = { border:'#0d2e0d', panelBg2:'#0a150a', text:'#00e060', textDim:'#ccddcc', textBright:'#00ff80',
@@ -37,25 +36,34 @@ async function base64Of(file) {
 export function ReplayAddButton({ url, presets, locked, onAdded }) {
   const [open, setOpen] = useState(false);
   const pairs = (presets ?? []).filter(p => p.dme && p.klr);
-  const [form, setForm] = useState({ file: null, setup: '', cc: '384', bar: '2.5' });
+  const [form, setForm] = useState({ file: null, src: 'files', dmeFile: null, klrFile: null, setup: '',
+                                     cc: '384', bar: '2.5', start: '0', end: '60', name: '' });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);     // {ok, text}
   const setup = pairs.find(p => p.name === form.setup) ?? pairs[0];
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const cc = +form.cc, bar = +form.bar;
-  const ok = !!form.file && !!setup && cc >= 50 && cc <= 3000 && bar >= 1 && bar <= 8;
+  const cc = +form.cc, bar = +form.bar, s0 = +form.start, s1 = +form.end;
+  const files = form.src === 'files';
+  const nameOk = !form.name || /^replay_[A-Za-z0-9_]+$/.test(form.name);
+  const ok = !!form.file && (files ? !!form.dmeFile && !!form.klrFile : !!setup) && cc >= 50 && cc <= 3000
+    && bar >= 1 && bar <= 8 && form.start !== '' && s0 >= 0 && s1 >= s0 + 1 && nameOk;
+  const onWhat = files ? `${form.dmeFile?.name} + ${form.klrFile?.name}` : setup?.name;
 
   const add = async () => {
     setBusy(true); setMsg(null);
     try {
-      const body = JSON.stringify({ xlsx_name: form.file.name, xlsx_b64: await base64Of(form.file),
-                                    dme: setup.dme, klr: setup.klr, inj_cc: cc, fpr_bar: bar });
+      const roms = files
+        ? { dme_name: form.dmeFile.name, dme_b64: await base64Of(form.dmeFile),
+            klr_name: form.klrFile.name, klr_b64: await base64Of(form.klrFile) }
+        : { dme: setup.dme, klr: setup.klr };
+      const body = JSON.stringify({ xlsx_name: form.file.name, xlsx_b64: await base64Of(form.file), ...roms,
+                                    inj_cc: cc, fpr_bar: bar, start_s: s0, end_s: s1, ...(form.name ? { name: form.name } : {}) });
       const r = await fetch(`${url}/runall/replays`, { method: 'POST', body });
       const t = await r.text();
       if (!r.ok) { setMsg({ ok: false, text: t || `HTTP ${r.status}` }); return; }
       const j = JSON.parse(t);
-      setMsg({ ok: true, text: `Added ${j.name}: the first 60 s of ${form.file.name} on ${setup.name}. Review the changes (git diff) before committing.` });
-      setForm(f => ({ ...f, file: null }));
+      setMsg({ ok: true, text: `Added ${j.name}: ${s0}–${s1} s of ${form.file.name} on ${onWhat}, kept on this machine (not in git).` });
+      setForm(f => ({ ...f, file: null, dmeFile: null, klrFile: null, name: '' }));
       setOpen(false);
       onAdded?.(j.name);
     } catch (e) {
@@ -67,8 +75,8 @@ export function ReplayAddButton({ url, presets, locked, onAdded }) {
     return (
       <div style={{padding:'3px 0'}}>
         <button style={btn(false)} disabled={locked} onClick={() => setOpen(true)}
-          title={locked ? 'Once the run has finished: adding a test edits the suite scripts'
-            : 'Add a recorded car log (.xlsx) as a replay test, on the image setup it ran on'}>＋ ADD REPLAY…</button>
+          title={locked ? 'Once the run has finished'
+            : "Add a recorded car log (ftech9 .xlsx) as a replay test, on the car's own ROM images; kept on this machine, not in git"}>＋ ADD REPLAY…</button>
         {msg?.ok && <span style={{marginLeft:'8px',fontSize:'10px',color:C.textBright}}>{msg.text}</span>}
       </div>
     );
@@ -82,11 +90,29 @@ export function ReplayAddButton({ url, presets, locked, onAdded }) {
           onChange={e => set('file', e.target.files?.[0] ?? null)} />
       </label>
       <label style={lbl}>
+        <span style={{width:'130px'}}>ROM images</span>
+        <select value={form.src} disabled={busy} style={inp} onChange={e => set('src', e.target.value)}>
+          <option value="files">the car's own files</option>
+          <option value="setup">a ROM setup from the list</option>
+        </select>
+      </label>
+      {files ? <>
+        <label style={lbl}>
+          <span style={{width:'130px'}}>DME image</span>
+          <input type="file" accept=".bin,.hex,.ihx,.mem" disabled={busy} style={{...inp,flex:1}}
+            onChange={e => set('dmeFile', e.target.files?.[0] ?? null)} />
+        </label>
+        <label style={lbl}>
+          <span style={{width:'130px'}}>KLR image</span>
+          <input type="file" accept=".bin,.hex,.ihx,.mem" disabled={busy} style={{...inp,flex:1}}
+            onChange={e => set('klrFile', e.target.files?.[0] ?? null)} />
+        </label>
+      </> : <label style={lbl}>
         <span style={{width:'130px'}}>ROM setup</span>
         <select value={setup?.name ?? ''} disabled={busy} style={{...inp,flex:1}} onChange={e => set('setup', e.target.value)}>
           {pairs.map(p => <option key={p.name} value={p.name}>{p.name} — {p.dme} + {p.klr}</option>)}
         </select>
-      </label>
+      </label>}
       <label style={lbl} title="The injectors' rated flow at 3 bar (the stock 951's: 384 cc/min)">
         <span style={{width:'130px'}}>Injector size</span>
         <input type="number" min="50" max="3000" step="1" value={form.cc} disabled={busy} style={{...inp,width:'70px'}}
@@ -99,8 +125,22 @@ export function ReplayAddButton({ url, presets, locked, onAdded }) {
           onChange={e => set('bar', e.target.value)} />
         <span>bar</span>
       </label>
+      <label style={lbl} title="The part of the log to replay, in seconds from its first row">
+        <span style={{width:'130px'}}>Window</span>
+        <input type="number" min="0" step="1" value={form.start} disabled={busy} style={{...inp,width:'70px'}}
+          onChange={e => set('start', e.target.value)} />
+        <span>to</span>
+        <input type="number" min="1" step="1" value={form.end} disabled={busy} style={{...inp,width:'70px'}}
+          onChange={e => set('end', e.target.value)} />
+        <span>s</span>
+      </label>
+      <label style={lbl} title="replay_<letters, digits, _>; empty: made from the log's name">
+        <span style={{width:'130px'}}>Test name</span>
+        <input type="text" value={form.name} placeholder="replay_… (from the log's name)" disabled={busy}
+          style={{...inp,flex:1,...(nameOk ? {} : { borderColor:C.red })}} onChange={e => set('name', e.target.value.trim())} />
+      </label>
       <div style={{fontSize:'9px',color:C.grey}}>
-        Replays the log's first 60 s. The log is copied into dme_klr/bench/verilog and the test is added to both suites and the manual.
+        The test, its log and images are kept on this machine ($DMEKLR_TMP/replay_tests), not in git, and run here only (never on a regression host).
       </div>
       <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
         <button style={btn(ok && !busy)} disabled={!ok || busy || locked} onClick={add}>{busy ? 'ADDING…' : 'ADD TEST'}</button>
@@ -108,5 +148,30 @@ export function ReplayAddButton({ url, presets, locked, onAdded }) {
         {msg && <span style={{fontSize:'10px',color:msg.ok ? C.textBright : C.red,whiteSpace:'pre-wrap'}}>{msg.text}</span>}
       </div>
     </div>
+  );
+}
+
+// ✕ on a replay test kept on this machine's disk (catalog entry disk: true):
+// DELETE <bridge>/runall/replays/<name>, then onRemoved (refresh the list)
+export function ReplayRemoveButton({ url, name, locked, onRemoved }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const remove = async () => {
+    if (!window.confirm(`Remove the replay test ${name}? Its log and images on this machine are deleted too.`)) return;
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch(`${url}/runall/replays/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      if (!r.ok) { setErr((await r.text()) || `HTTP ${r.status}`); return; }
+      onRemoved?.(name);
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <span style={{display:'inline-flex',alignItems:'center',gap:'4px',flexShrink:0}}>
+      <button disabled={locked || busy} onClick={remove}
+        title={locked ? 'Once the run has finished' : `Remove ${name} (kept on this machine, not in git)`}
+        style={{padding:'0 5px',fontSize:'9px',fontFamily:'inherit',lineHeight:'14px',cursor:locked || busy ? 'default' : 'pointer',
+                background:C.panelBg2,border:`1px solid ${C.border}`,color:locked || busy ? '#334433' : C.red}}>✕</button>
+      {err && <span style={{fontSize:'9px',color:C.red}}>{err}</span>}
+    </span>
   );
 }
