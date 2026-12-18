@@ -11,6 +11,11 @@ import { verdictLines } from "./failureFilter.js";
 //        GET <url>/runall/analyze?anchor=<group anchor>&roms=a,b&sim=...
 //      (dme_klr/live/runall.mjs → dme_klr/analyze_failures.py, developer
 //      install)
+//    - ACCEPT FAILURES (in the analysis, per folder): a new setup's FAIL rows
+//      become its local expectations, kept on that machine's disk and never
+//      in git (LocalExpectations)
+//        GET / POST / DELETE <url>/runall/expectations?rom=<folder>&sim=...&test=...
+//      (runall.mjs → dme_klr/local_expectations.py)
 // ─────────────────────────────────────────────────────────────────
 
 const C = {
@@ -67,8 +72,86 @@ export function AnalyzeButton({ open, setOpen, btn }) {
   );
 }
 
+// The built-in setups: their expectations are the ones in git
+const BUILTIN = new Set(['1989_stock', '1986_stock', 'CarPokes_performance']);
+
+async function expectReq(url, method, rom, q = '') {
+  try {
+    const r = await fetch(`${url}/runall/expectations?rom=${encodeURIComponent(rom)}${q}`, { method });
+    if (!r.ok) {
+      const msg = await r.text();
+      return { error: r.status === 404 && !msg.includes('local_expectations')
+        ? 'this bridge has no local expectations (update 944turbo_dme_klr and restart the bridge)' : msg || `${r.status}` };
+    }
+    return await r.json();
+  } catch (e) { return { error: e.message }; }
+}
+
+const fmtVal = v => Array.isArray(v) ? `[${v.join(', ')}]` : String(v);
+
+// A folder's local expectations (dme_klr/local_expectations.py): what it has,
+// ACCEPT FAILURES for its FAIL rows, ✕ to take a test's away
+function LocalExpectations({ url, rom, sim, fails, onChange, btn }) {
+  const [got, setGot] = useState(null);      // GET | {error}
+  const [busy, setBusy] = useState(null);    // what's running
+  const [ask, setAsk] = useState(false);     // the YES / NO step
+  const [res, setRes] = useState(null);      // the last accept's answer
+  const [open, setOpen] = useState(false);
+  const reload = () => expectReq(url, 'GET', rom).then(setGot);
+  useEffect(() => { reload(); }, [url, rom]);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (BUILTIN.has(rom)) return null;
+  const tests = Object.entries(got?.tests ?? {});
+  const accept = async () => {
+    setAsk(false); setBusy('accept'); setRes(null);
+    const r = await expectReq(url, 'POST', rom, `&sim=${sim}${fails.map(t => `&test=${encodeURIComponent(t)}`).join('')}`);
+    setBusy(null); setRes(r); await reload(); onChange?.();
+  };
+  const remove = async test => {
+    setBusy(test ?? 'all');
+    await expectReq(url, 'DELETE', rom, test ? `&test=${encodeURIComponent(test)}` : '');
+    setBusy(null); await reload(); onChange?.();
+  };
+  const small = { ...btn('s', !!busy), padding:'1px 6px', fontSize:'9px' };
+  const td = { padding:'1px 10px 1px 0', verticalAlign:'top' };
+  return (
+    <div style={{marginTop:'4px',fontSize:'10px',color:C.textDim}}>
+      <div style={{display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap'}}>
+        <span style={{color:C.grey}} title={`Kept on the bridge machine's disk ($DMEKLR_TMP/expectations/dme_klr/${rom}.json), never in git. The validator reads them for every log of this folder, after the built-in ones: "set" replaces a field, "accept" makes a FAIL line a WARN.`}>
+          local expectations:</span>
+        {got?.error ? <span style={{color:C.red}}>{got.error}</span>
+          : <span style={{cursor: tests.length ? 'pointer' : 'default'}} onClick={() => tests.length && setOpen(v => !v)}>
+            {tests.length ? `${open ? '▾' : '▸'} ${tests.length} test(s)` : 'none'}</span>}
+        {fails.length > 0 && !ask && <button style={{...small,borderColor:C.amber,color:C.amber}} disabled={!!busy}
+          title="Each FAIL row's lines become this folder's local expectations: a fuel range or RPM target is set to what the run measured, any other FAIL line is accepted (shown as a WARN from now on). Not in git."
+          onClick={() => setAsk(true)}>{busy === 'accept' ? 'ACCEPTING…' : `ACCEPT ${fails.length} FAILURE${fails.length === 1 ? '' : 'S'}`}</button>}
+        {ask && <span style={{color:C.amber}}>make {fails.length} FAIL row(s) of {rom} ({sim}) pass from now on?
+          <button style={{...small,marginLeft:'6px'}} onClick={accept}>YES</button>
+          <button style={{...small,marginLeft:'4px'}} onClick={() => setAsk(false)}>NO</button></span>}
+        {tests.length > 0 && <button style={small} disabled={!!busy} title="Take away all of this folder's local expectations"
+          onClick={() => remove(null)}>{busy === 'all' ? 'CLEARING…' : 'CLEAR ALL'}</button>}
+      </div>
+      {res?.error && <div style={{color:C.red}}>{res.error}</div>}
+      {res?.rows && <div style={{color:C.textDim}}>
+        {(() => { const n = res.rows.filter(x => x.before === 'FAIL').length, left = res.rows.filter(x => x.after === 'FAIL');
+          return <>accepted: {n - left.length} of {n} FAIL row(s) now pass or warn
+            {left.length > 0 && <span style={{color:C.red}}> · still FAIL: {left.map(x => x.test).join(', ')}</span>}</>; })()}</div>}
+      {open && tests.length > 0 && <table style={{borderCollapse:'collapse',marginTop:'2px'}}>
+        <tbody>{tests.map(([t, e]) => (
+          <tr key={t}>
+            <td style={td}><button style={small} disabled={!!busy} title={`Take away ${t}'s local expectations`} onClick={() => remove(t)}>✕</button></td>
+            <td style={{...td,color:C.text,whiteSpace:'nowrap'}}>{t}</td>
+            <td style={{...td,whiteSpace:'normal'}}>
+              {Object.entries(e.set ?? {}).map(([k, v]) => <div key={k}>set {k} = {fmtVal(v)}</div>)}
+              {(e.accept ?? []).map((a, i) => <div key={i} style={{color:C.amber}}>accept "{a}"</div>)}
+              {e.note && <div style={{color:C.grey}}>{e.note}</div>}</td>
+          </tr>))}</tbody>
+      </table>}
+    </div>
+  );
+}
+
 // One folder's (and simulator's) analysis
-function SideAnalysis({ rom, sd, keep, onlyRows }) {
+function SideAnalysis({ url, rom, sd, keep, onlyRows, onChange, btn }) {
   const [openT, setOpenT] = useState(() => new Set());
   const rows = sd.rows.filter(keep);
   const hot = new Set(rows.flatMap(x => x.related));
@@ -78,6 +161,8 @@ function SideAnalysis({ rom, sd, keep, onlyRows }) {
     <div style={{marginTop:'8px'}}>
       <div style={{color:C.textBright,fontSize:'10px',letterSpacing:'.1em'}}>
         {rom} <span style={{color:C.textDim,letterSpacing:0}}>· {sd.sim === 'verilator' ? 'Verilator' : 'iverilog'} · {Object.values(sd.images ?? {}).join(' + ')}</span></div>
+      {btn && <LocalExpectations url={url} rom={rom} sim={sd.sim} fails={sd.rows.filter(x => x.verdict === 'FAIL').map(x => x.test)}
+                                 onChange={onChange} btn={btn} />}
       {!onlyRows && (refs.length === 0
         ? <div style={{color:C.grey,fontSize:'10px'}}>No reference image: these are stock images, or none of the known images is near enough to compare with.</div>
         : <>
@@ -129,7 +214,7 @@ function SideAnalysis({ rom, sd, keep, onlyRows }) {
 
 // The analysis panel. onlyRows: just the FAIL / WARN rows (a report with
 // no table of its own, the FQS analysis), without the table diff.
-export function AnalyzeFailures({ url, anchor, roms, sim, keep = () => true, onlyRows = false, stamp }) {
+export function AnalyzeFailures({ url, anchor, roms, sim, keep = () => true, onlyRows = false, stamp, onChange, btn }) {
   const [got, setGot] = useState(null);        // {key, ...GET /runall/analyze | {error}}
   const key = `${anchor}|${sim}|${roms.join(',')}|${stamp ?? ''}`;
   useEffect(() => {
@@ -145,7 +230,8 @@ export function AnalyzeFailures({ url, anchor, roms, sim, keep = () => true, onl
       {res?.error && <div style={{color:C.red,fontSize:'10px'}}>{res.error}</div>}
       {!res?.loading && res?.roms && (res.roms.length === 0
         ? <div style={{color:C.grey,fontSize:'10px'}}>no ROM folder has logs of this group</div>
-        : res.roms.map(r => r.sides.map(sd => <SideAnalysis key={`${r.rom}/${sd.sim}`} rom={r.rom} sd={sd} keep={keep} onlyRows={onlyRows} />)))}
+        : res.roms.map(r => r.sides.map(sd => <SideAnalysis key={`${r.rom}/${sd.sim}`} url={url} rom={r.rom} sd={sd} keep={keep} onlyRows={onlyRows}
+                                                   onChange={onChange} btn={btn} />)))}
       {!onlyRows && !res?.loading && res?.roms && <div style={{color:C.grey,fontSize:'10px',marginTop:'6px'}}>
         Each folder's images against the nearest known image (a known tune counts as its stock base, so a 951 tune is
         compared with the '89 images). Bytes are grouped into tables by the '89 disassembly's labels; images of other

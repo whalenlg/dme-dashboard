@@ -252,7 +252,8 @@ export default function CategoryReport({ url, cat, folders, active, btn, inp }) 
         {res.missing?.length > 0 && <span style={{color:C.amber}}> · no logs in {res.missing.join(', ')}</span>}
       </div>}
 
-      {analyze && meta?.anchor && <AnalyzeFailures url={url} anchor={meta.anchor} roms={order} sim={sim} keep={vf.keep} stamp={res?.at} />}
+      {analyze && meta?.anchor && <AnalyzeFailures url={url} anchor={meta.anchor} roms={order} sim={sim} keep={vf.keep} stamp={res?.at}
+                                                   onChange={() => load()} btn={btn} />}
       {!res?.loading && comparing && <CompareTable tables={tables} cols={cols} now={now} onlyDiff={onlyDiff} hot={hot} setHot={setHot} keep={vf.keep} />}
       {!res?.loading && !comparing && roms.map(r => r.sides.map(sd => (
         <div key={`${r.rom}/${sd.sim}`} style={{marginTop:'10px'}}>
