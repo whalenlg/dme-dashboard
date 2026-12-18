@@ -787,13 +787,15 @@ function RegionRow({ inputs, send, scripted }) {
   );
 }
 
-// Knock on the KLR's knock sensor: on the next N crank revolutions
-// (knock_revs, counted down by the sim) or on every one until STOP (knock 1)
+// Knock on the KLR's knock sensor, every cylinder: on the next N crank
+// revolutions (knock_revs, counted down by the sim) or on every one until
+// STOP (knock 2). knock 1 (the log replays') reaches only 2 of the 4
+// cylinders; it still shows as CONTINUOUS.
 function KnockRow({ inputs, send, scripted }) {
   const [revs, setRevs] = useState(10);
   if (inputs.knock == null) return null;
   const left = inputs.knock_revs;
-  const cont = inputs.knock === 1;
+  const cont = inputs.knock === 1 || inputs.knock === 2;
   const on = cont || left > 0;
   const can = !scripted;
   const stop = () => { send('set knock 0'); if (left != null) send('set knock_revs 0'); };
@@ -811,16 +813,16 @@ function KnockRow({ inputs, send, scripted }) {
                  onChange={e => setRevs(Math.max(1, Math.min(9999, +e.target.value || 1)))} />
           <span style={{color:C.textDim,fontSize:'10px'}}>revs</span>
           <button style={{...btn(false, C.red),padding:'4px 7px'}} disabled={!can} onClick={() => send(`set knock_revs ${revs}`)}
-                  title={`Knock on the next ${revs} crank revolutions (one knock event per revolution, 32 teeth after TDC)`}>
+                  title={`Knock on the next ${revs} crank revolutions, both firings of each (all four cylinders every two revolutions)`}>
             KNOCK
           </button>
         </>}
-        <button style={{...btn(cont, C.red),padding:'4px 7px'}} disabled={!can} onClick={() => send('set knock 1')}
-                title="Knock on every revolution until STOP">CONTINUOUS</button>
+        <button style={{...btn(cont, C.red),padding:'4px 7px'}} disabled={!can} onClick={() => send('set knock 2')}
+                title="Knock on every cylinder until STOP">CONTINUOUS</button>
         <button style={{...btn(false),padding:'4px 7px'}} disabled={!can || !on} onClick={stop}>STOP</button>
       </div>
       {!scripted && <div style={{color:'#779977',fontSize:'8px'}}>
-        the TEST_KNOCK_PULSE drop on the KLR knock sensor, once per revolution; the engine has to be turning</div>}
+        a drop on the KLR knock sensor over each firing's knock window, so all four cylinders knock; the engine has to be turning</div>}
     </div>
   );
 }
