@@ -117,6 +117,7 @@ export default function LivePanel({ live, url, series, mem, popouts, onClose }) 
         <HistoryFull full={live.historyFull} capture={() => captureRef.current?.()} send={send} />}
       {capRes && <CaptureResult res={capRes} onClose={() => setCapRes(null)} />}
       <RomRow url={url} noKlr={live.noKlr} setupsVer={live.setupsVer} roms={roms} asmSrc={asmSrc} paused={connected && sim.state === 'paused'} loadRom={loadRom}
+              fuel={live.fuel} injFlow={live.inputs?.inj_flow}
               comparing={comparing} toggleCompare={toggleCompare} />
       <SnapshotPanel live={live} running={running} url={url} />
       {error && <div style={{...panel,color:C.red,fontSize:'11px'}}>
@@ -392,7 +393,27 @@ function RunBar({ cpu, sim, connected, running, send, restart, rpm }) {
 }
 
 // ── ROM images: what each EPROM holds, and loading another .mem ──
-function RomRow({ url, noKlr, setupsVer, roms, asmSrc, paused, loadRom, comparing, toggleCompare }) {
+// The injectors the fuel model uses for the DME image (the bridge picks
+// them: the setup's, else a log-replay test's of that image, else the
+// stock 951's; SIM: [FUEL] and the inj_flow input)
+function FuelTag({ fuel, injFlow }) {
+  const flow = Number.isFinite(injFlow) ? injFlow : fuel?.flow ?? 0;
+  if (!fuel && !Number.isFinite(injFlow)) return null;
+  const hw = fuel?.cc ? `${fuel.cc} cc/min @ ${fuel.bar} bar` : null;
+  const text = flow ? `${hw ?? `flow ${flow}`}${hw && flow ? ` (flow ${flow})` : ''}` : 'stock 951 (384 cc/min)';
+  const from = flow ? fuel?.from : null;
+  return (
+    <span style={{display:'inline-flex',gap:'6px',alignItems:'center'}}
+          title={`The injectors the fuel model uses: a pulse delivers flow / 384 of the stock 951's fuel (flow = cc/min at 3 bar x sqrt(FPR bar / 2.5)).${
+            from ? ` From ${from}.` : ''} They go with the DME image: a setup's injectors (＋ NEW: cc/min and FPR), else those of a log-replay test (ADD REPLAY) of the same image, else the stock 951's.`}>
+      <span style={{color:C.textDim}}>INJECTORS</span>
+      <span style={{color: flow ? C.amber : C.textBright}}>{text}</span>
+      {from && <span style={{color:'#779977'}}>{from}</span>}
+    </span>
+  );
+}
+
+function RomRow({ url, noKlr, setupsVer, roms, asmSrc, paused, loadRom, comparing, toggleCompare, fuel, injFlow }) {
   const [reset, setReset] = useState(true);
   const pick = { dme: useRef(null), klr: useRef(null) };
   // Image setups (named DME + KLR pairs, GET <bridge>/setups): the
@@ -428,7 +449,7 @@ function RomRow({ url, noKlr, setupsVer, roms, asmSrc, paused, loadRom, comparin
                 onChange={e => e.target.value === '\u0000new' ? openNew() : setSetupSel(e.target.value)}>
           <option value="">pick…</option>
           {setups.map(x => <option key={x.name} value={x.name} disabled={!x.ok}>
-            {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme}{x.klr ? ` + ${x.klr}` : ''}{x.ok ? '' : ' (image missing)'}</option>)}
+            {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme}{x.klr ? ` + ${x.klr}` : ''}{x.inj_cc ? ` · ${x.inj_cc} cc @ ${x.fpr_bar ?? 2.5} bar` : ''}{x.ok ? '' : ' (image missing)'}</option>)}
           <option value={'\u0000new'}>＋ New setup…</option>
         </select>
         <button style={btn(!!adding, C.textBright)} onClick={() => adding ? setAdding(false) : openNew()}
@@ -480,6 +501,7 @@ function RomRow({ url, noKlr, setupsVer, roms, asmSrc, paused, loadRom, comparin
           })()}
         </span>
       ))}
+      {!noKlr && <FuelTag fuel={fuel} injFlow={injFlow} />}
       <label style={{color:C.textDim,cursor:'pointer'}}
              title="On: restart the sim at t=0 on the new image (the other EPROM keeps its image). Off: swap the image in place; the CPU keeps its PC and RAM.">
         <input type="checkbox" checked={reset} onChange={e => setReset(e.target.checked)} /> RESTART AFTER LOAD
