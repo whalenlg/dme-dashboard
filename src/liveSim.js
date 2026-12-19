@@ -167,6 +167,8 @@ export function useLiveSim(url, onLogLines) {
   const [loadedSnap, setLoadedSnap] = useState(null);   // id of the snapshot this run started from
   const [snapBusy, setSnapBusy] = useState(null);       // a regression test being built for LOAD: its latest progress line
   const [setupsVer, setSetupsVer] = useState(0);
+  // the car's injectors the bridge set for the DME image (SIM: [FUEL]): { flow, cc, bar, from }
+  const [fuel, setFuel] = useState(null);
   // Watchpoints and the write log: null until the sim reports [WATCH]
   // (a build from before them doesn't)
   const [watches, setWatches] = useState(null);         // {dme: [{key, mem, bit, brk}], klr}
@@ -332,6 +334,11 @@ export function useLiveSim(url, onLogLines) {
         // A snapshot load starts the write log again at its time
         if (what === 'loaded') { setWrites({ dme: {}, klr: {} }); setWriters({ dme: null, klr: null }); }
         if (what === 'loaded') setLoadedSnap(rest.match(/dir=(.*)$/)?.[1]?.split(/[\\/]/).filter(Boolean).pop() ?? null);
+      } else if (kind === 'FUEL') {
+        // flow=<n> cc=<n> bar=<n> from=<where, may have spaces>
+        const from = rest.match(/from=(.*)$/)?.[1]?.trim() ?? '';
+        const kv = parseKV(rest.replace(/from=.*$/, ''));
+        setFuel({ flow: +kv.flow || 0, cc: kv.cc ? +kv.cc : null, bar: kv.bar ? +kv.bar : null, from });
       } else if (kind === 'SETUPS') {
         setSetupsVer(v => v + 1);   // the image setups changed: lists fetch them again
       } else if (kind === 'SNAPCFG') {
@@ -502,6 +509,6 @@ export function useLiveSim(url, onLogLines) {
   }, [snapCall]);
 
   const noKlr = variant !== '951';   // the 944 NA, the E30 and the 911: a DME without a KLR
-  return { connected, sim, inputs, bps, bpConds, watches, writes, writers, prof, trace, error, asm, asmSrc, regs, dmeRegsHist, traceCtx, ign, warnings, historyFull, captureArmed, captureResult, disarmCapture, roms, variant, noKlr, send, restart, capture, loadRom, patchRom, revertRom, setupsVer,
+  return { connected, sim, inputs, bps, bpConds, watches, writes, writers, prof, trace, error, asm, asmSrc, regs, dmeRegsHist, traceCtx, ign, warnings, historyFull, captureArmed, captureResult, disarmCapture, roms, variant, noKlr, send, restart, capture, loadRom, patchRom, revertRom, setupsVer, fuel,
            snapshots, snapCfg, interval, loadedSnap, snapBusy, loadSnapshot, addTestSnapshot, deleteSnapshot, deleteSnapshots, downloadSnapshot, uploadSnapshot, snapshotDetail };
 }

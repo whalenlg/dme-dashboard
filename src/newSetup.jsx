@@ -28,7 +28,9 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style, noKlr }) {
   const cpus = noKlr ? ['dme'] : ['dme', 'klr'];
   const [images, setImages] = useState(null);   // { dme: [...], klr: [...] }
   const [setups, setSetups] = useState([]);
-  const [form, setForm] = useState({ name: '', dme: '', klr: '' });
+  // cc / bar: the car's injectors (951): rated cc/min at 3 bar and its
+  // fuel pressure regulator, for the fuel model when the setup's DME image runs
+  const [form, setForm] = useState({ name: '', dme: '', klr: '', cc: '384', bar: '2.5' });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   // the image lists again whenever a picker is opened, so an image
@@ -64,13 +66,24 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style, noKlr }) {
 
   const name = form.name.trim();
   const replaces = setups.find(x => x.name === name);
-  const ok = !!name && cpus.every(cpu => !!form[cpu]) && !replaces?.builtin && !busy;
+  const cc = +form.cc, bar = +form.bar;
+  const fuelOk = noKlr || (Number.isFinite(cc) && cc >= 50 && cc <= 3000 && Number.isFinite(bar) && bar >= 1 && bar <= 8);
+  const stockFuel = cc === 384 && bar === 2.5;
+  const ok = !!name && cpus.every(cpu => !!form[cpu]) && fuelOk && !replaces?.builtin && !busy;
+  // a saved setup's injectors when its name is typed (REPLACE keeps them unless changed)
+  useEffect(() => {
+    if (replaces && !replaces.builtin && replaces.inj_cc != null)
+      setForm(f => ({ ...f, cc: String(replaces.inj_cc), bar: String(replaces.fpr_bar ?? 2.5) }));
+  }, [replaces?.name]);   // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     if (!ok) return;
     setBusy(true); setErr(null);
     try {
       // (no JSON content type, so the bridge gets no CORS preflight)
-      const r = await fetch(`${url}/setups`, { method: 'POST', body: JSON.stringify(noKlr ? { name, dme: form.dme } : { name, dme: form.dme, klr: form.klr }) });
+      // (the stock 951's injectors are left out: the image's own then, e.g. a log-replay test's)
+      const body = noKlr ? { name, dme: form.dme }
+        : { name, dme: form.dme, klr: form.klr, ...(stockFuel ? {} : { inj_cc: cc, fpr_bar: bar }) };
+      const r = await fetch(`${url}/setups`, { method: 'POST', body: JSON.stringify(body) });
       if (!r.ok) { setErr((await r.text()) || `HTTP ${r.status}`); return; }
       onSaved?.(name, await r.json().catch(() => null));
     } catch { setErr(`can't reach the simulator bridge at ${url}`); }
@@ -93,6 +106,18 @@ export function NewSetupForm({ url, start, onSaved, onCancel, style, noKlr }) {
           </select>
         </span>
       ))}
+      {!noKlr && (
+        <span style={{display:'inline-flex',gap:'6px',alignItems:'center'}}
+              title="The car's injectors: their rated flow at 3 bar and the fuel pressure regulator's bar (the stock 951's: 384 cc/min, 2.5 bar). The simulator fuels the setup's DME image with them, live and in RUN REGRESSIONS, so a tune for bigger injectors isn't run lean on the stock ones.">
+          <span style={{color:C.textDim}}>INJECTORS</span>
+          <input value={form.cc} inputMode="decimal" style={{...inp,width:'46px',color: fuelOk ? C.textBright : C.red}}
+                 onChange={e => setForm(f => ({ ...f, cc: e.target.value.replace(/[^\d.]/g, '') }))} />
+          <span style={{color:C.textDim}}>cc/min at 3 bar, FPR</span>
+          <input value={form.bar} inputMode="decimal" style={{...inp,width:'34px',color: fuelOk ? C.textBright : C.red}}
+                 onChange={e => setForm(f => ({ ...f, bar: e.target.value.replace(/[^\d.]/g, '') }))} />
+          <span style={{color:C.textDim}}>bar</span>
+        </span>
+      )}
       <button style={{...btn(false), cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : 0.5}} disabled={!ok} onClick={save}
               title={replaces?.builtin ? `${name} is a built-in setup: pick another name`
                 : noKlr ? `Save ${name || 'the setup'}: ${form.dme}, a 944 NA setup. It is listed under SETUP (live and RUN REGRESSIONS) on the 944 NA bridge only.`
@@ -138,7 +163,7 @@ export function SetupPicker({ url, disabled, onLoad, loadTitle, start, reloadKey
               onChange={e => { if (e.target.value === '\u0000new') { setErr(null); setAdding(true); } else setSel(e.target.value); }}>
         <option value="">pick…</option>
         {setups.map(x => <option key={x.name} value={x.name} disabled={!x.ok}>
-          {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme}{x.klr ? ` + ${x.klr}` : ''}{x.ok ? '' : ' (image missing)'}</option>)}
+          {x.name}{x.builtin ? '' : ' (saved)'} · {x.dme}{x.klr ? ` + ${x.klr}` : ''}{x.inj_cc ? ` · ${x.inj_cc} cc @ ${x.fpr_bar ?? 2.5} bar` : ''}{x.ok ? '' : ' (image missing)'}</option>)}
         <option value={'\u0000new'}>＋ New setup…</option>
       </select>
       <button style={{...btn(adding), ...(disabled ? off : {})}} disabled={disabled}
