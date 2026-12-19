@@ -787,10 +787,14 @@ function RegionRow({ inputs, send, scripted }) {
   );
 }
 
-// Knock on the KLR's knock sensor, every cylinder: on the next N crank
-// revolutions (knock_revs, counted down by the sim) or on every one until
-// STOP (knock 2). knock 1 (the log replays') reaches only 2 of the 4
-// cylinders; it still shows as CONTINUOUS.
+// Knock on the KLR's knock sensor. A sim with knock_cyls: the ticked
+// cylinders (bit 0 = cylinder 1 .. bit 3 = 4, numbered as the KLR CHARTS
+// cylinder charts, from the sim's [SPARK] lines), N knocks on each
+// (knock_revs, counted down by the sim one engine cycle at a time) or on
+// every firing until STOP (knock 2). An older sim: N revolutions, every
+// cylinder. knock 1 (the log replays') reaches only 2 of the 4 cylinders;
+// it still shows as CONTINUOUS.
+const KNOCK_CYLS = [1, 2, 3, 4];
 function KnockRow({ inputs, send, scripted }) {
   const [revs, setRevs] = useState(10);
   if (inputs.knock == null) return null;
@@ -798,31 +802,47 @@ function KnockRow({ inputs, send, scripted }) {
   const cont = inputs.knock === 1 || inputs.knock === 2;
   const on = cont || left > 0;
   const can = !scripted;
+  const mask = inputs.knock_cyls;             // null: an older sim, every cylinder
+  const perCyl = mask != null;
+  const unit = perCyl ? 'knock' : 'rev';
+  const toggle = c => send(`set knock_cyls ${mask ^ (1 << (c - 1))}`);
   const stop = () => { send('set knock 0'); if (left != null) send('set knock_revs 0'); };
+  const none = perCyl && (mask & 15) === 0;
   return (
     <div style={{marginBottom:'6px'}}>
       <div style={{display:'flex',gap:'6px',alignItems:'center',fontSize:'10px'}}>
         <span style={{color:C.textDim,width:'118px'}}>KNOCK (KLR)</span>
         <span style={{color: on ? C.red : scripted ? '#cc88ff' : C.textBright,minWidth:'70px'}}>
-          {scripted ? 'SCRIPT' : cont ? 'CONTINUOUS' : left > 0 ? `${left} rev${left === 1 ? '' : 's'} left` : 'off'}
+          {scripted ? 'SCRIPT' : cont ? 'CONTINUOUS' : left > 0 ? `${left} ${unit}${left === 1 ? '' : 's'} left` : 'off'}
         </span>
       </div>
       <div style={{display:'flex',gap:'4px',margin:'2px 0',alignItems:'center'}}>
         {left != null && <>
           <input type="number" min={1} max={9999} value={revs} disabled={!can} style={{...inp,width:'40px'}}
                  onChange={e => setRevs(Math.max(1, Math.min(9999, +e.target.value || 1)))} />
-          <span style={{color:C.textDim,fontSize:'10px'}}>revs</span>
-          <button style={{...btn(false, C.red),padding:'4px 7px'}} disabled={!can} onClick={() => send(`set knock_revs ${revs}`)}
-                  title={`Knock on the next ${revs} crank revolutions, both firings of each (all four cylinders every two revolutions)`}>
+          <span style={{color:C.textDim,fontSize:'10px'}}>{perCyl ? 'knocks' : 'revs'}</span>
+          <button style={{...btn(false, C.red),padding:'4px 7px'}} disabled={!can || none} onClick={() => send(`set knock_revs ${revs}`)}
+                  title={perCyl ? `${revs} knock${revs === 1 ? '' : 's'} on each ticked cylinder, one per engine cycle (two revolutions)`
+                                : `Knock on the next ${revs} crank revolutions, both firings of each (all four cylinders every two revolutions)`}>
             KNOCK
           </button>
         </>}
-        <button style={{...btn(cont, C.red),padding:'4px 7px'}} disabled={!can} onClick={() => send('set knock 2')}
-                title="Knock on every cylinder until STOP">CONTINUOUS</button>
+        <button style={{...btn(cont, C.red),padding:'4px 7px'}} disabled={!can || none} onClick={() => send('set knock 2')}
+                title={perCyl ? 'Knock on every firing of the ticked cylinders until STOP' : 'Knock on every cylinder until STOP'}>CONTINUOUS</button>
         <button style={{...btn(false),padding:'4px 7px'}} disabled={!can || !on} onClick={stop}>STOP</button>
       </div>
+      {perCyl && <div style={{display:'flex',gap:'8px',margin:'2px 0',alignItems:'center',fontSize:'10px'}}>
+        <span style={{color:C.textDim}}>CYL</span>
+        {KNOCK_CYLS.map(c => (
+          <label key={c} style={{display:'flex',alignItems:'center',gap:'2px',color: mask & (1 << (c - 1)) ? C.textBright : C.textDim}}
+                 title={`Knock cylinder ${c} (numbered as the KLR CHARTS cylinder charts)`}>
+            <input type="checkbox" checked={!!(mask & (1 << (c - 1)))} disabled={!can} onChange={() => toggle(c)} />{c}
+          </label>
+        ))}
+      </div>}
       {!scripted && <div style={{color:'#779977',fontSize:'8px'}}>
-        a drop on the KLR knock sensor over each firing's knock window, so all four cylinders knock; the engine has to be turning</div>}
+        {perCyl ? 'a drop on the KLR knock sensor over each ticked cylinder\'s knock window; the engine has to be turning'
+                : 'a drop on the KLR knock sensor over each firing\'s knock window, so all four cylinders knock; the engine has to be turning'}</div>}
     </div>
   );
 }

@@ -520,7 +520,7 @@ function parseLog(text) {
 // ─────────────────────────────────────────────────────────────────
 // Incremental, like dmeLogParser; max = { snapshots, phases, status }
 //
-//  KLR: [SPARK] <ms>,<A|B>,<dme_btdc>,<klr_btdc>,<delay_us>,<dme31><dme57><klr73><klr3F>
+//  KLR: [SPARK] <ms>,<A|B>,<dme_btdc>,<klr_btdc>,<delay_us>,<dme31><dme57><klr73><klr3F>[,<cyl>]
 //    one per KLR spark, measured against the crank model's TDC
 //    (dme_klr_dashboard_tb.v) -> sparks; logs from before it was made
 //    positional have t=<ms> side=.. dme_btdc=.. klr_btdc=.. retard=..
@@ -630,6 +630,7 @@ function klrLogParser(max = {}) {
           sparks.push({
             t: tm, side: f[1], dme_btdc: dme, klr_btdc: klr, retard: +(dme - klr).toFixed(2), delay_us: +f[4],
             dme31: hex(0), dme57: hex(1), klr73: hex(2), klr3F: hex(3),
+            ...(f[6] ? { cyl: parseInt(f[6]) } : {}),   // the sim's own count (newer logs)
           });
         }
 
@@ -3777,7 +3778,10 @@ function klrChartSeries(klrData, dmeSnaps) {
   const sparks = klrData?.sparks ?? [];
   const ORDER = [1, 3, 4, 2], SIDE = ['A', 'B', 'A', 'B'];
   let k = -1;
+  // Newer logs give the sim's own number (the one the live panel's knock
+  // cylinder boxes use), counted the same way from its first revolution.
   const cylOf = sparks.map(s => {
+    if (s.cyl >= 1 && s.cyl <= 4) return s.cyl;
     k = k < 0 ? (s.side === 'A' ? 0 : 1) : k + 1;
     if (SIDE[k % 4] !== s.side) k++;
     return ORDER[k % 4];
@@ -4060,7 +4064,7 @@ const KLRChartsTab = memo(function KLRChartsTab({ klrData, dmeSnaps, currentT, e
       dom:   [0, 'auto'],
       lines: [{ key: 'deg', name: 'measured', col: CYL_COLORS[cyl-1] },
               { key: 'cmd_deg', name: 'Firmware Computed Retard', col: CMD_COL, dash: CMD_DASH }],
-      note:  `Measured: DME spark minus KLR spark, less the KLR's processing latency (median delay of the nearest sparks with no commanded retard${lat != null ? `, ${lat.toFixed(0)} μs at the cursor` : ''}). White dashed: Firmware Computed Retard, knock slot 73h (rotated through 70h-73h once per spark) + tip-in 3Fh, as the KLR's timing delay calculation read them for this spark, × ${KLR_DEG_PER_COUNT}°/count (scaled by the spark period, so a fixed angle at any rpm; max 4Bh ≈ 21° per slot). Cylinder from the measured TDC side and firing order 1-3-4-2; 1/4 and 3/2 can't be told apart (no cylinder-1 signal) but stay consistent`,
+      note:  `Measured: DME spark minus KLR spark, less the KLR's processing latency (median delay of the nearest sparks with no commanded retard${lat != null ? `, ${lat.toFixed(0)} μs at the cursor` : ''}). White dashed: Firmware Computed Retard, knock slot 73h (rotated through 70h-73h once per spark) + tip-in 3Fh, as the KLR's timing delay calculation read them for this spark, × ${KLR_DEG_PER_COUNT}°/count (scaled by the spark period, so a fixed angle at any rpm; max 4Bh ≈ 21° per slot). Cylinder from the measured TDC side and firing order 1-3-4-2, counted from the sim's first revolution (the live panel's knock CYL boxes use the same numbers); 1/4 and 3/2 can't be told apart from the real engine's (no cylinder-1 signal) but stay consistent`,
       exp:   exp.retard,
     })),
   ].map(c => ({ ...c,
